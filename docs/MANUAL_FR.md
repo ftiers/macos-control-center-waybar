@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.7.0**
+Version **1.7.1**
 
 ---
 
@@ -32,7 +32,8 @@ Version **1.7.0**
 * **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés avec affichage du **% de batterie**.
 * **Actions rapides** :
   * **Ne pas déranger (``)** : met en pause/réactive les notifications du plugin (et `dunstctl`/`makoctl` si présents) avec indicateur violet dans Waybar.
-  * **Caféine (``)** : bloque la mise en veille et le verrouillage automatique via `systemd-inhibit` (`idle:sleep`) avec indicateur orange dans Waybar.
+  * **Caféine (``)** : bloque la mise en veille et le verrouillage automatique via `systemd-inhibit` (`idle:sleep`), **durée configurable par paliers de 30 min (`30` à `240 min`) ou Infini (`∞`)** dans `Config`, avec temps restant dans Waybar.
+  * **Pomodoro (``, option activable dans `Config`)** : cycles Focus `25 min` / Pause `5 min` / Pause longue `15 min`, commandes Start/Pause/Reset/Skip, affichage dans Waybar et notifications automatiques.
   * **Mode Nuit (``)** : active/coupe le filtre lumière bleue via `wlsunset` ou `gammastep` (s’ils sont installés).
 * **Média MPRIS** *(affiché automatiquement si `playerctl` détecte un lecteur actif)* : titre/artiste + boutons Précédent / Lecture-Pause / Suivant.
 * **Écran** :

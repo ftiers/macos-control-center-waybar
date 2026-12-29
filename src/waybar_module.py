@@ -53,7 +53,8 @@ def emit_status() -> None:
         bat = f_bat.result()
 
     dnd = tm.is_dnd_enabled(cfg)
-    caffeine = tm.is_caffeine_enabled()
+    caff = tm.get_caffeine_status()
+    pomo = tm.get_pomodoro_status(notify_transition=True)
 
     segments: list[str] = []
     classes: list[str] = ["macos-cc"]
@@ -145,9 +146,14 @@ def emit_status() -> None:
         b_txt = f"{bat['state_icon']} {bat['level_icon']}" if compact else f"{bat['state_icon']} {bat['level_icon']} {bat['capacity']}%"
         segments.append(span(b_txt, b_col, bold=(bat["status"] == "Charging" or is_crit)))
 
-    # Icône Centre de Contrôle macOS (+ indicateurs Caffeine / DND si actifs)
-    if caffeine:
-        segments.append(span("", "#ff9f0a"))
+    # Icône Centre de Contrôle macOS (+ indicateurs Pomodoro / Caffeine / DND si actifs)
+    if pomo.get("enabled") and (pomo["running"] or pomo["phase"] != "focus"):
+        mm, ss = divmod(max(0, int(pomo["remaining_s"])), 60)
+        p_col = "#ff453a" if pomo["phase"] == "focus" else "#30d158"
+        segments.append(span(f" {mm:02d}:{ss:02d}", p_col, bold=pomo["running"]))
+    if caff["active"]:
+        c_txt = " ∞" if caff["infinite"] else f" {caff['remaining_min']}m"
+        segments.append(span(c_txt, "#ff9f0a"))
     if dnd:
         segments.append(span("", "#bf5af2"))
     if items.get("cc_icon", True) or not segments:
@@ -187,8 +193,13 @@ def emit_status() -> None:
             tip_lines.append(
                 f"{tr('energy')} : {bat['cur_wh']}/{bat['full_wh']} Wh ({bat['volt_v']} V • {bat['amp_a']} A) • {bat['temp_c']}°C"
             )
-    if caffeine:
-        tip_lines.append(f" {tr('caffeine_on')}")
+    if caff["active"]:
+        dur_s = tr("caffeine_inf") if caff["infinite"] else f"{caff['remaining_min']} min"
+        tip_lines.append(f" {tr('caffeine_on_dur', dur=dur_s)}")
+    if pomo.get("enabled"):
+        mm, ss = divmod(max(0, int(pomo["remaining_s"])), 60)
+        ph_lbl = tr("pomo_focus") if pomo["phase"] == "focus" else (tr("pomo_long") if pomo["phase"] == "long" else tr("pomo_break"))
+        tip_lines.append(f" {ph_lbl} : {mm:02d}:{ss:02d} (#{pomo['completed']})")
     tip_lines.append("")
     tip_lines.append(tr("wb_click_left"))
     tip_lines.append(tr("wb_click_right"))

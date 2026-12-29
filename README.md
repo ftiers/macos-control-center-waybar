@@ -1,6 +1,6 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.7.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)

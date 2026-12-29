@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.7.0"
-APP_BUILD = "2026.12.29-r8"
+APP_VERSION = "1.7.1"
+APP_BUILD = "2026.12.29-r9"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -54,6 +54,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "unified_waybar": True,
     "language": "auto",
     "notifications_mode": "auto",
+    "caffeine_duration_min": 0,
+    "pomodoro_enabled": False,
+    "pomodoro_work_min": 25,
+    "pomodoro_break_min": 5,
+    "pomodoro_long_break_min": 15,
     "automation": {
         "enabled": True,
         "notify": True,
@@ -1502,64 +1507,215 @@ def media_action(action: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# CAFFEINE (systemd-inhibit idle:sleep)
+# CAFFEINE (systemd-inhibit idle:sleep, slots de 30 min ou infini)
 # ---------------------------------------------------------------------------
 
 CAFFEINE_PID_FILE = Path(f"/run/user/{os.getuid()}/macos-cc-caffeine.pid")
+CAFFEINE_STATE_FILE = Path(f"/run/user/{os.getuid()}/macos-cc-caffeine.json")
+CAFFEINE_SLOTS_MIN = (30, 60, 90, 120, 180, 240, 0)  # 0 = infini
+
+
+def get_caffeine_status() -> dict[str, Any]:
+    if not CAFFEINE_PID_FILE.is_file():
+        CAFFEINE_STATE_FILE.unlink(missing_ok=True)
+        return {"active": False, "remaining_min": None, "infinite": False}
+    try:
+        pid = int(CAFFEINE_PID_FILE.read_text(encoding="utf-8").strip())
+        os.kill(pid, 0)
+    except Exception:
+        CAFFEINE_PID_FILE.unlink(missing_ok=True)
+        CAFFEINE_STATE_FILE.unlink(missing_ok=True)
+        return {"active": False, "remaining_min": None, "infinite": False}
+
+    until: float | None = None
+    try:
+        if CAFFEINE_STATE_FILE.is_file():
+            st = json.loads(CAFFEINE_STATE_FILE.read_text(encoding="utf-8"))
+            raw_until = st.get("until")
+            until = float(raw_until) if raw_until is not None else None
+    except Exception:
+        until = None
+
+    if until is None:
+        return {"active": True, "remaining_min": None, "infinite": True}
+
+    rem_s = until - time.time()
+    if rem_s <= 0:
+        CAFFEINE_PID_FILE.unlink(missing_ok=True)
+        CAFFEINE_STATE_FILE.unlink(missing_ok=True)
+        return {"active": False, "remaining_min": None, "infinite": False}
+    return {"active": True, "remaining_min": max(1, int((rem_s + 59) // 60)), "infinite": False}
 
 
 def is_caffeine_enabled() -> bool:
+    return bool(get_caffeine_status()["active"])
+
+
+def start_caffeine(minutes: int = 0, notify: bool = True) -> bool:
+    stop_caffeine(notify=False)
+    if not shutil.which("systemd-inhibit"):
+        return False
+    mins = max(0, int(minutes))
+    sleep_arg = "infinity" if mins == 0 else str(mins * 60)
+    proc = subprocess.Popen(
+        [
+            "systemd-inhibit",
+            "--what=idle:sleep",
+            "--who=macOS Control Center",
+            "--why=Caffeine mode active",
+            "sleep",
+            sleep_arg,
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    CAFFEINE_PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CAFFEINE_PID_FILE.write_text(f"{proc.pid}\n", encoding="utf-8")
+    until = None if mins == 0 else (time.time() + mins * 60)
+    CAFFEINE_STATE_FILE.write_text(json.dumps({"pid": proc.pid, "minutes": mins, "until": until}) + "\n", encoding="utf-8")
+    refresh_waybar()
+    if notify:
+        cfg = load_config()
+        lang = get_active_lang(cfg)
+        dur_lbl = t("caffeine_inf", lang) if mins == 0 else f"{mins} min"
+        send_notification(t("caffeine", lang), t("caffeine_on_dur", lang, dur=dur_lbl), icon="", sync_id="9921", cfg=cfg)
+    return True
+
+
+def stop_caffeine(notify: bool = True) -> None:
     if CAFFEINE_PID_FILE.is_file():
-        try:
-            pid = int(CAFFEINE_PID_FILE.read_text(encoding="utf-8").strip())
-            os.kill(pid, 0)
-            return True
-        except Exception:
-            CAFFEINE_PID_FILE.unlink(missing_ok=True)
-    return False
-
-
-def toggle_caffeine(notify: bool = True) -> bool:
-    enabled = False
-    if is_caffeine_enabled():
         try:
             pid = int(CAFFEINE_PID_FILE.read_text(encoding="utf-8").strip())
             os.kill(pid, 15)
         except Exception:
             pass
-        CAFFEINE_PID_FILE.unlink(missing_ok=True)
-        enabled = False
-    else:
-        if shutil.which("systemd-inhibit"):
-            proc = subprocess.Popen(
-                [
-                    "systemd-inhibit",
-                    "--what=idle:sleep",
-                    "--who=macOS Control Center",
-                    "--why=Caffeine mode active",
-                    "sleep",
-                    "infinity",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
-            )
-            CAFFEINE_PID_FILE.parent.mkdir(parents=True, exist_ok=True)
-            CAFFEINE_PID_FILE.write_text(f"{proc.pid}\n", encoding="utf-8")
-            enabled = True
-
+    CAFFEINE_PID_FILE.unlink(missing_ok=True)
+    CAFFEINE_STATE_FILE.unlink(missing_ok=True)
     refresh_waybar()
     if notify:
         cfg = load_config()
         lang = get_active_lang(cfg)
-        send_notification(
-            t("caffeine", lang),
-            t("caffeine_on" if enabled else "caffeine_off", lang),
-            icon="",
-            sync_id="9921",
-            cfg=cfg,
-        )
-    return enabled
+        send_notification(t("caffeine", lang), t("caffeine_off", lang), icon="", sync_id="9921", cfg=cfg)
+
+
+def toggle_caffeine(minutes: int | None = None, notify: bool = True) -> bool:
+    if is_caffeine_enabled():
+        stop_caffeine(notify=notify)
+        return False
+    if minutes is None:
+        cfg = load_config()
+        minutes = int(cfg.get("caffeine_duration_min", 0))
+    return start_caffeine(minutes=minutes, notify=notify)
+
+
+# ---------------------------------------------------------------------------
+# POMODORO (option activable, persistant dans /run/user/$UID/)
+# ---------------------------------------------------------------------------
+
+POMO_STATE_FILE = Path(f"/run/user/{os.getuid()}/macos-cc-pomodoro.json")
+
+
+def _pomo_durations(cfg: dict[str, Any] | None = None) -> dict[str, int]:
+    if cfg is None:
+        cfg = load_config()
+    return {
+        "focus": max(1, int(cfg.get("pomodoro_work_min", 25))) * 60,
+        "break": max(1, int(cfg.get("pomodoro_break_min", 5))) * 60,
+        "long": max(1, int(cfg.get("pomodoro_long_break_min", 15))) * 60,
+    }
+
+
+def _save_pomo_state(st: dict[str, Any]) -> None:
+    POMO_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    POMO_STATE_FILE.write_text(json.dumps(st) + "\n", encoding="utf-8")
+
+
+def get_pomodoro_status(notify_transition: bool = True) -> dict[str, Any]:
+    cfg = load_config()
+    enabled = bool(cfg.get("pomodoro_enabled", False))
+    durs = _pomo_durations(cfg)
+    default_st = {
+        "phase": "focus",
+        "running": False,
+        "end_ts": None,
+        "remaining_s": durs["focus"],
+        "completed": 0,
+    }
+    if not POMO_STATE_FILE.is_file():
+        return {"enabled": enabled, **default_st}
+
+    try:
+        st = {**default_st, **json.loads(POMO_STATE_FILE.read_text(encoding="utf-8"))}
+    except Exception:
+        return {"enabled": enabled, **default_st}
+
+    if st["running"] and st.get("end_ts") is not None:
+        rem = int(round(float(st["end_ts"]) - time.time()))
+        if rem <= 0:
+            # Transition automatique de phase
+            prev_phase = st["phase"]
+            if prev_phase == "focus":
+                st["completed"] = int(st.get("completed", 0)) + 1
+                next_phase = "long" if (st["completed"] % 4 == 0) else "break"
+                msg_key = "pomo_notif_focus"
+            else:
+                next_phase = "focus"
+                msg_key = "pomo_notif_break"
+            st["phase"] = next_phase
+            st["running"] = False
+            st["end_ts"] = None
+            st["remaining_s"] = durs[next_phase]
+            _save_pomo_state(st)
+            if notify_transition and enabled:
+                lang = get_active_lang(cfg)
+                send_notification(t("pomo_title", lang), t(msg_key, lang), icon="", sync_id="9922", cfg=cfg)
+        else:
+            st["remaining_s"] = rem
+    return {"enabled": enabled, **st}
+
+
+def pomodoro_action(action: str) -> dict[str, Any]:
+    cfg = load_config()
+    durs = _pomo_durations(cfg)
+    st = get_pomodoro_status(notify_transition=False)
+    phase = st["phase"]
+
+    if action == "toggle":
+        if st["running"]:
+            rem = max(0, int(round(float(st["end_ts"]) - time.time()))) if st.get("end_ts") else st["remaining_s"]
+            st["running"] = False
+            st["end_ts"] = None
+            st["remaining_s"] = rem
+        else:
+            rem = max(1, int(st.get("remaining_s") or durs[phase]))
+            st["running"] = True
+            st["end_ts"] = time.time() + rem
+            st["remaining_s"] = rem
+    elif action == "reset":
+        st["running"] = False
+        st["end_ts"] = None
+        st["remaining_s"] = durs[phase]
+    elif action == "skip":
+        if phase == "focus":
+            st["completed"] = int(st.get("completed", 0)) + 1
+            next_phase = "long" if (st["completed"] % 4 == 0) else "break"
+        else:
+            next_phase = "focus"
+        st["phase"] = next_phase
+        st["running"] = False
+        st["end_ts"] = None
+        st["remaining_s"] = durs[next_phase]
+
+    _save_pomo_state({
+        "phase": st["phase"],
+        "running": st["running"],
+        "end_ts": st["end_ts"],
+        "remaining_s": st["remaining_s"],
+        "completed": st["completed"],
+    })
+    refresh_waybar()
+    return {"enabled": bool(cfg.get("pomodoro_enabled", False)), **st}
 
 
 # ---------------------------------------------------------------------------

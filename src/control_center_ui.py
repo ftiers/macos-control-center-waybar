@@ -691,6 +691,35 @@ class ControlCenterWindow(QWidget):
         quick_row.addWidget(self.btn_caffeine, 1)
         lay.addLayout(quick_row)
 
+        # --- Bandeau Pomodoro optionnel (activable dans Config) ---
+        self.pomo_card = self._make_card()
+        self.pomo_card.setVisible(bool(self.cfg.get("pomodoro_enabled", False)))
+        pml = QHBoxLayout(self.pomo_card)
+        pml.setContentsMargins(10, 6, 10, 6)
+        pml.setSpacing(6)
+        self.lbl_pomo_phase = QLabel(self.t("pomo_title"))
+        self.lbl_pomo_phase.setProperty("class", "Title")
+        self.lbl_pomo_time = QLabel("25:00")
+        self.lbl_pomo_time.setProperty("class", "MonoValue")
+        self.btn_pomo_toggle = QPushButton(self.t("pomo_start"))
+        self.btn_pomo_toggle.setProperty("class", "IconSmall")
+        self.btn_pomo_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_pomo_toggle.clicked.connect(lambda: self._run_bg(lambda: tm.pomodoro_action("toggle"), 120))
+        btn_pomo_reset = QPushButton(self.t("pomo_reset"))
+        btn_pomo_reset.setProperty("class", "IconSmall")
+        btn_pomo_reset.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_pomo_reset.clicked.connect(lambda: self._run_bg(lambda: tm.pomodoro_action("reset"), 120))
+        btn_pomo_skip = QPushButton(self.t("pomo_skip"))
+        btn_pomo_skip.setProperty("class", "IconSmall")
+        btn_pomo_skip.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_pomo_skip.clicked.connect(lambda: self._run_bg(lambda: tm.pomodoro_action("skip"), 120))
+        pml.addWidget(self.lbl_pomo_phase, 1)
+        pml.addWidget(self.lbl_pomo_time)
+        pml.addWidget(self.btn_pomo_toggle)
+        pml.addWidget(btn_pomo_reset)
+        pml.addWidget(btn_pomo_skip)
+        lay.addWidget(self.pomo_card)
+
         # --- Bandeau dynamique Média MPRIS (visible uniquement si lecteur actif) ---
         self.media_card = self._make_card()
         self.media_card.setVisible(False)
@@ -1484,6 +1513,22 @@ class ControlCenterWindow(QWidget):
         row_notif.addWidget(self.combo_notif, 1)
         row_notif.addWidget(btn_test_notif)
         ol.addLayout(row_notif, 3, 1)
+
+        row_caff = QHBoxLayout()
+        row_caff.addWidget(QLabel(self.t("cfg_caffeine_dur")))
+        self.combo_caff_dur = QComboBox()
+        cur_caff_m = int(self.cfg.get("caffeine_duration_min", 0))
+        for mins in tm.CAFFEINE_SLOTS_MIN:
+            lbl = self.t("caffeine_inf") if mins == 0 else f"{mins} min"
+            self.combo_caff_dur.addItem(lbl, mins)
+        idx_c = self.combo_caff_dur.findData(cur_caff_m)
+        self.combo_caff_dur.setCurrentIndex(idx_c if idx_c >= 0 else len(tm.CAFFEINE_SLOTS_MIN) - 1)
+        row_caff.addWidget(self.combo_caff_dur, 1)
+        ol.addLayout(row_caff, 4, 0)
+
+        self.chk_pomodoro = QCheckBox(self.t("cfg_pomodoro"))
+        self.chk_pomodoro.setChecked(bool(self.cfg.get("pomodoro_enabled", False)))
+        ol.addWidget(self.chk_pomodoro, 4, 1)
         lay.addWidget(c_opt)
 
         foot = QHBoxLayout()
@@ -1686,7 +1731,8 @@ class ControlCenterWindow(QWidget):
                     "ram": tm.get_ram_stats(),
                     "thermal": tm.get_thermal_and_fan(lang=self.lang),
                     "dnd": tm.is_dnd_enabled(),
-                    "caffeine": tm.is_caffeine_enabled(),
+                    "caffeine": tm.get_caffeine_status(),
+                    "pomodoro": tm.get_pomodoro_status(notify_transition=True),
                     "night": tm.get_night_light_status(),
                     "media": tm.get_media_status(),
                 }
@@ -1834,11 +1880,28 @@ class ControlCenterWindow(QWidget):
             self._active_bt_card = ""
             self.bt_prof_card.setVisible(False)
 
-        # DND, Caffeine & Mode Nuit
+        # DND, Caffeine, Pomodoro & Mode Nuit
         dnd_on = bool(d.get("dnd", False))
         self._set_prop(self.btn_dnd, "state", "travel" if dnd_on else "")
-        caff_on = bool(d.get("caffeine", False))
+        caff = d.get("caffeine", {})
+        caff_on = bool(caff.get("active", False)) if isinstance(caff, dict) else bool(caff)
+        if caff_on and isinstance(caff, dict):
+            suf = "∞" if caff.get("infinite") else f"{caff.get('remaining_min')}m"
+            self.btn_caffeine.setText(f" {self.t('caffeine')} ({suf})")
+        else:
+            self.btn_caffeine.setText(f"  {self.t('caffeine')}")
         self._set_prop(self.btn_caffeine, "state", "travel" if caff_on else "")
+
+        pomo = d.get("pomodoro", {})
+        if pomo.get("enabled"):
+            mm, ss = divmod(max(0, int(pomo.get("remaining_s", 1500))), 60)
+            ph_lbl = self.t("pomo_focus") if pomo.get("phase") == "focus" else (self.t("pomo_long") if pomo.get("phase") == "long" else self.t("pomo_break"))
+            self.lbl_pomo_phase.setText(f"  {ph_lbl} (#{pomo.get('completed', 0)})")
+            self.lbl_pomo_time.setText(f"{mm:02d}:{ss:02d}")
+            self.btn_pomo_toggle.setText(self.t("pomo_pause") if pomo.get("running") else self.t("pomo_start"))
+            self.pomo_card.setVisible(True)
+        else:
+            self.pomo_card.setVisible(False)
         night = d.get("night", {})
         if night.get("available"):
             self.btn_night.setEnabled(True)
@@ -2248,6 +2311,8 @@ class ControlCenterWindow(QWidget):
         self.cfg["refresh_interval"] = int(self.spin_interval.value())
         self.cfg["language"] = str(self.combo_lang.currentData() or "auto")
         self.cfg["notifications_mode"] = str(self.combo_notif.currentData() or "auto")
+        self.cfg["caffeine_duration_min"] = int(self.combo_caff_dur.currentData() or 0)
+        self.cfg["pomodoro_enabled"] = self.chk_pomodoro.isChecked()
 
         tm.save_config(self.cfg)
         if self.cfg["unified_waybar"] != prev_unified or self.cfg["refresh_interval"] != prev_interval:
