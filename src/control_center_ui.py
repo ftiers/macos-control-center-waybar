@@ -24,12 +24,14 @@ from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -335,6 +337,46 @@ QSpinBox {
     border-radius: 6px;
     padding: 2px 5px;
     font-size: 10.5px;
+}
+
+QMenu {
+    background-color: rgba(30, 30, 36, 248);
+    color: #f5f5f7;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    padding: 4px;
+    font-size: 11.5px;
+}
+
+QMenu::item {
+    padding: 6px 14px;
+    border-radius: 6px;
+}
+
+QMenu::item:selected {
+    background-color: #0a84ff;
+    color: #ffffff;
+}
+
+QPushButton.LeaveTile {
+    background-color: rgba(255, 255, 255, 0.07);
+    color: #f5f5f7;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 12px;
+    padding: 10px 8px;
+    font-family: "Inter", "Font Awesome 6 Free Solid", sans-serif;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+QPushButton.LeaveTile:hover {
+    background-color: rgba(10, 132, 255, 0.30);
+    border: 1px solid rgba(100, 210, 255, 0.55);
+}
+
+QPushButton.LeaveTile[danger="true"]:hover {
+    background-color: rgba(255, 69, 58, 0.35);
+    border: 1px solid rgba(255, 69, 58, 0.75);
 }
 """
 
@@ -858,26 +900,23 @@ class ControlCenterWindow(QWidget):
         tl.addWidget(self.lbl_bat_sub)
         lay.addWidget(tel_card)
 
-        # --- Rangée Power : Verrouiller / Veille / Hibernation / Déconnexion / Redémarrer / Éteindre ---
-        pwr_card = self._make_card()
-        pwrl = QHBoxLayout(pwr_card)
-        pwrl.setContentsMargins(8, 6, 8, 6)
-        pwrl.setSpacing(4)
-        pwr_items = [
-            ("lock", "pwr_lock", False),
-            ("suspend", "pwr_suspend", False),
-            ("hibernate", "pwr_hibernate", False),
-            ("logout", "pwr_logout", False),
-            ("reboot", "pwr_reboot", True),
-            ("poweroff", "pwr_poweroff", True),
-        ]
-        for act, tkey, need_confirm in pwr_items:
-            b = QPushButton(self.t(tkey))
-            b.setProperty("class", "IconSmall")
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, a=act, k=tkey, c=need_confirm: self._on_power_action(a, k, c))
-            pwrl.addWidget(b, 1)
-        lay.addWidget(pwr_card)
+        # --- Barre Power style LXQt (menu dédié) ---
+        pwr_row = QHBoxLayout()
+        pwr_row.setSpacing(8)
+        btn_lock_fast = QPushButton(self.t("pwr_lock"))
+        btn_lock_fast.setProperty("class", "ModePill")
+        btn_lock_fast.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_lock_fast.setToolTip(self.t("pwr_desc_lock"))
+        btn_lock_fast.clicked.connect(lambda: self._on_power_action("lock", "pwr_lock", False))
+
+        btn_pwr_menu = QPushButton(self.t("pwr_menu_btn"))
+        btn_pwr_menu.setProperty("class", "ModePill")
+        btn_pwr_menu.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_pwr_menu.clicked.connect(self._open_lxqt_power_dialog)
+
+        pwr_row.addWidget(btn_lock_fast, 1)
+        pwr_row.addWidget(btn_pwr_menu, 2)
+        lay.addLayout(pwr_row)
 
         return page
 
@@ -2261,7 +2300,79 @@ class ControlCenterWindow(QWidget):
         self._run_bg(tm.toggle_dnd, 150)
 
     def _on_toggle_caffeine(self) -> None:
-        self._run_bg(lambda: tm.toggle_caffeine(notify=True), 150)
+        if tm.is_caffeine_enabled():
+            self._run_bg(lambda: tm.stop_caffeine(notify=True), 150)
+            return
+        self._open_caffeine_menu()
+
+    def _open_caffeine_menu(self) -> None:
+        menu = QMenu(self)
+        menu.setStyleSheet(QSS)
+        for mins in tm.CAFFEINE_SLOTS_MIN:
+            label = f"∞  {self.t('caffeine_inf')}" if mins == 0 else (
+                f"  {mins // 60}h" if mins % 60 == 0 else (
+                    f"  {mins // 60}h {mins % 60:02d}" if mins > 60 else f"  {mins} min"
+                )
+            )
+            act = menu.addAction(label)
+            act.triggered.connect(lambda _=False, m=mins: self._run_bg(lambda: tm.start_caffeine(minutes=m, notify=True), 150))
+        pos = self.btn_caffeine.mapToGlobal(self.btn_caffeine.rect().bottomLeft())
+        menu.exec(pos)
+
+    def _open_lxqt_power_dialog(self) -> None:
+        """Menu de session / alimentation inspiré du dialogue par défaut de LXQt (lxqt-leave)."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.t("pwr_dialog_title"))
+        dlg.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
+        dlg.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        dlg.setFixedWidth(390)
+
+        outer = QVBoxLayout(dlg)
+        outer.setContentsMargins(4, 4, 4, 4)
+        box = QWidget(dlg)
+        box.setObjectName("RootContainer")
+        outer.addWidget(box)
+
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(10)
+
+        title = QLabel(f"  {self.t('pwr_dialog_title')}")
+        title.setProperty("class", "Title")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.addWidget(title)
+
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        actions = [
+            ("logout", "", "pwr_logout", "pwr_desc_logout", False, False),
+            ("lock", "", "pwr_lock", "pwr_desc_lock", False, False),
+            ("suspend", "", "pwr_suspend", "pwr_desc_suspend", False, False),
+            ("hibernate", "", "pwr_hibernate", "pwr_desc_hibernate", False, False),
+            ("reboot", "", "pwr_reboot", "pwr_desc_reboot", True, True),
+            ("poweroff", "", "pwr_poweroff", "pwr_desc_poweroff", True, True),
+        ]
+        for idx, (act, icon, tkey, dkey, confirm, danger) in enumerate(actions):
+            short = self.t(tkey).split(" ", 1)[-1]
+            b = QPushButton(f"{icon}\n{short}")
+            b.setProperty("class", "LeaveTile")
+            if danger:
+                b.setProperty("danger", "true")
+            b.setToolTip(self.t(dkey))
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setMinimumHeight(64)
+            b.clicked.connect(lambda _=False, a=act, k=tkey, c=confirm: (dlg.accept(), self._on_power_action(a, k, c)))
+            grid.addWidget(b, idx // 3, idx % 3)
+        lay.addLayout(grid)
+
+        btn_cancel = QPushButton(self.t("pwr_cancel"))
+        btn_cancel.setProperty("class", "ModePill")
+        btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_cancel.clicked.connect(dlg.reject)
+        lay.addWidget(btn_cancel)
+
+        dlg.setStyleSheet(QSS)
+        dlg.exec()
 
     def _on_toggle_night_light(self) -> None:
         self._run_bg(tm.toggle_night_light, 250)

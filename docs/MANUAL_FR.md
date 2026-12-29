@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.7.1**
+Version **1.7.2**
 
 ---
 
@@ -32,7 +32,7 @@ Version **1.7.1**
 * **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés avec affichage du **% de batterie**.
 * **Actions rapides** :
   * **Ne pas déranger (``)** : met en pause/réactive les notifications du plugin (et `dunstctl`/`makoctl` si présents) avec indicateur violet dans Waybar.
-  * **Caféine (``)** : bloque la mise en veille et le verrouillage automatique via `systemd-inhibit` (`idle:sleep`), **durée configurable par paliers de 30 min (`30` à `240 min`) ou Infini (`∞`)** dans `Config`, avec temps restant dans Waybar.
+  * **Caféine (``)** : bloque la mise en veille et le verrouillage automatique via `systemd-inhibit` (`idle:sleep`) ; **au clic sur le bouton, choisissez directement la durée (`30 min`, `1h`, `1h30`, `2h`, `3h`, `4h` ou `∞ Infini`)**. Un second clic arrête Caféine. Temps restant affiché dans Waybar.
   * **Pomodoro (``, option activable dans `Config`)** : cycles Focus `25 min` / Pause `5 min` / Pause longue `15 min`, commandes Start/Pause/Reset/Skip, affichage dans Waybar et notifications automatiques.
   * **Mode Nuit (``)** : active/coupe le filtre lumière bleue via `wlsunset` ou `gammastep` (s’ils sont installés).
 * **Média MPRIS** *(affiché automatiquement si `playerctl` détecte un lecteur actif)* : titre/artiste + boutons Précédent / Lecture-Pause / Suivant.
@@ -49,7 +49,7 @@ Version **1.7.1**
   * **`Hi-Fi (A2DP)`** : qualité stéréo maximale (LDAC / AAC / SBC-XQ) et micro PC actif.
   * **`Son + Micro (HFP)`** : profil appel/visio (`mSBC`) basculant automatiquement la sortie et le micro sur le casque Bluetooth.
 * **Capot fermé (`systemd-logind`)** : dans l’onglet **` Auto`**, configurez séparément l’action à la fermeture du capot **Sur batterie**, **Sur secteur** et **Avec écran externe / dock** (`Veille`, `Hibernation`, `Veille → Hiber.`, `Verrouiller`, `Rester allumé`, `Éteindre`). *(Nécessite `./install.sh --with-lid-control` pour appliquer sans mot de passe ; `systemd-logind` est rechargé par `SIGHUP` sans fermer votre session.)*
-* **Barre Power** : en bas de l’onglet **` Contrôle`**, accès direct à **Verrouiller**, **Veille**, **Hibernation**, **Déconnexion**, **Redémarrer** et **Éteindre** (avec confirmation).
+* **Barre Power style LXQt** : en bas de l’onglet **` Contrôle`**, accès direct au **Verrouillage** et au menu **`Quitter / Power…`** (tuiles inspirées de `lxqt-leave` : Déconnexion, Verrouiller, Veille, Hibernation, Redémarrer, Éteindre).
 * **Profil CPU** : bascule `power-profiles-daemon` (`Éco`, `Équilibré`, `Performance`).
 * **Mode de charge batterie (Dell)** :
   * **Éco (`50–80 %`)** : idéal en poste fixe permanent, préservation maximale de la batterie.

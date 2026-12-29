@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.7.1**
+Version **1.7.2**
 
 ---
 
@@ -32,7 +32,7 @@ Version **1.7.1**
 * **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list with **live battery %** on connected devices.
 * **Quick Toggles**:
   * **Do Not Disturb (``)**: silences/restores plugin notifications (and syncs `dunstctl`/`makoctl` if installed), showing a purple indicator in Waybar.
-  * **Caffeine (``)**: prevents idle lock and automatic suspend via `systemd-inhibit` (`idle:sleep`) with **30-minute step durations (`30`–`240 min`) or Infinite (`∞`)** selectable in `Config` and remaining time shown in Waybar.
+  * **Caffeine (``)**: prevents idle lock and automatic suspend via `systemd-inhibit` (`idle:sleep`); **clicking the button opens a duration picker (`30 min`, `1h`, `1h30`, `2h`, `3h`, `4h`, or `∞ Infinite`)**. Clicking while active stops it. Remaining time is shown in Waybar.
   * **Pomodoro (``, optional toggle in `Config`)**: Focus `25 min` / Short Break `5 min` / Long Break `15 min` cycles, Start/Pause/Reset/Skip controls, Waybar countdown, and phase notifications.
   * **Night Light (``)**: toggles blue-light filtering via `wlsunset` or `gammastep` when installed.
 * **MPRIS Media Bar** *(shown automatically when `playerctl` detects an active player)*: track/artist display with Previous / Play-Pause / Next controls.
@@ -47,7 +47,7 @@ Version **1.7.1**
   * **`Hi-Fi (A2DP)`**: high-quality stereo playback (LDAC / AAC / SBC-XQ) while keeping PC mic active.
   * **`Audio + Mic (HFP)`**: call/meeting profile (`mSBC`) switching both output and microphone to the Bluetooth headset.
 * **Lid Close Policy (`systemd-logind`)**: in the **` Auto`** tab, configure lid-close behavior independently for **Battery**, **AC Power**, and **External screen / Docked** (`Suspend`, `Hibernate`, `Suspend → Hibernate`, `Lock`, `Do nothing`, `Power off`). *(Run `./install.sh --with-lid-control` for passwordless switching; `systemd-logind` is reloaded via `SIGHUP` without killing your session.)*
-* **Power Bar**: at the bottom of **` Control`**, quick buttons for **Lock**, **Sleep**, **Hibernate**, **Logout**, **Reboot**, and **Power off** (with confirmation dialog).
+* **LXQt-style Power Menu**: at the bottom of **` Control`**, quick **Lock** button plus **`Leave / Power…`** opening a tile-based dialog inspired by `lxqt-leave` (Logout, Lock, Sleep, Hibernate, Reboot, Power off).
 * **CPU Profile**: switches `power-profiles-daemon` (`Power Saver`, `Balanced`, `Performance`).
 * **Dell Battery Charge Modes**:
   * **Eco (`50–80%`)**: stationary desk use, maximum battery longevity.
