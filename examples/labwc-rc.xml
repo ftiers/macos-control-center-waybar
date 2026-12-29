@@ -1,0 +1,12 @@
+<!-- Ajouter avant </labwc_config> dans ~/.config/labwc/rc.xml -->
+<!-- Ajuster output="eDP-1" et x="1352" selon la largeur de votre écran principal (largeur - 560 - 8) -->
+<windowRules>
+  <windowRule title="*macOS*" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+    <action name="MoveToOutput" output="eDP-1" />
+    <action name="MoveTo" x="1352" y="32" />
+  </windowRule>
+  <windowRule title="macos-cc-toast" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+    <action name="MoveToOutput" output="eDP-1" />
+    <action name="MoveTo" x="1556" y="34" />
+  </windowRule>
+</windowRules>

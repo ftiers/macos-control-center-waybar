@@ -1,0 +1,18 @@
+{
+  "modules-right": [
+    "tray",
+    "custom/control-center",
+    "custom/power"
+  ],
+  "custom/control-center": {
+    "exec": "~/.local/bin/macos-cc-waybar status",
+    "return-type": "json",
+    "interval": 3,
+    "signal": 12,
+    "tooltip": true,
+    "on-click": "~/.local/bin/macos-control-center --toggle",
+    "on-click-right": "~/.local/bin/macos-control-center --settings",
+    "on-scroll-up": "~/.local/bin/macos-cc-waybar scroll-up",
+    "on-scroll-down": "~/.local/bin/macos-cc-waybar scroll-down"
+  }
+}

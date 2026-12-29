@@ -1,0 +1,59 @@
+{
+  "bar_items": {
+    "wifi": true,
+    "bluetooth": true,
+    "brightness": true,
+    "volume": true,
+    "cpu": true,
+    "cpu_temp": true,
+    "ram": true,
+    "fan": true,
+    "power_profile": true,
+    "battery": true,
+    "cc_icon": true
+  },
+  "compact_mode": false,
+  "hide_fan_when_zero": true,
+  "refresh_interval": 3,
+  "scroll_action": "volume",
+  "auto_close_on_blur": false,
+  "unified_waybar": true,
+  "language": "auto",
+  "notifications_mode": "auto",
+  "automation": {
+    "enabled": true,
+    "notify": true,
+    "apply_on_startup": false,
+    "on_battery": {
+      "battery_mode": "normal",
+      "power_profile": "power-saver",
+      "brightness_change": true,
+      "brightness": 35,
+      "refresh_rate": "unchanged",
+      "sound_action": "unchanged",
+      "sound_volume": 50,
+      "wifi": "unchanged",
+      "bluetooth": "unchanged"
+    },
+    "on_ac": {
+      "battery_mode": "normal",
+      "power_profile": "balanced",
+      "brightness_change": true,
+      "brightness": 100,
+      "refresh_rate": "unchanged",
+      "sound_action": "unchanged",
+      "sound_volume": 50,
+      "wifi": "unchanged",
+      "bluetooth": "unchanged"
+    },
+    "on_bt_audio": {
+      "enabled": true,
+      "default_profile": "hfp",
+      "auto_switch_sink": true,
+      "auto_switch_source": true,
+      "mic_volume_change": true,
+      "mic_volume": 100,
+      "per_device": {}
+    }
+  }
+}

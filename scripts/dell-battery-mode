@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Contrôle des seuils de charge batterie Dell (sysfs charge_control_*_threshold)
+# Modes : normal (75-80%) | eco (50-80%) | travel (95-100%) | status
+set -euo pipefail
+
+BAT="/sys/class/power_supply/BAT0"
+if [[ ! -d "${BAT}" ]]; then
+    echo "Batterie BAT0 introuvable." >&2
+    exit 1
+fi
+
+show_status() {
+    echo "Batterie : $(cat "${BAT}/model_name" 2>/dev/null || echo BAT0)"
+    echo "État     : $(cat "${BAT}/status") ($(cat "${BAT}/capacity")%)"
+    if [[ -f "${BAT}/charge_types" ]]; then
+        echo "Mode     : $(cat "${BAT}/charge_types")"
+    fi
+    echo "Seuils   : début $(cat "${BAT}/charge_control_start_threshold")% / fin $(cat "${BAT}/charge_control_end_threshold")%"
+}
+
+set_thresholds() {
+    local start="$1"
+    local end="$2"
+    if [[ "${EUID}" -ne 0 ]]; then
+        echo "Exécute avec sudo : sudo dell-battery-mode ${ACTION}" >&2
+        exit 1
+    fi
+    if [[ -f "${BAT}/charge_types" ]]; then
+        echo Custom > "${BAT}/charge_types"
+    fi
+    # Ordre sûr pour éviter start >= end lors des transitions
+    echo 100 > "${BAT}/charge_control_end_threshold"
+    echo "${start}" > "${BAT}/charge_control_start_threshold"
+    echo "${end}" > "${BAT}/charge_control_end_threshold"
+    echo "✔ Seuils batterie réglés sur ${start}% - ${end}% (Custom)."
+    sleep 1
+    show_status
+}
+
+ACTION="${1:-status}"
+case "${ACTION}" in
+    normal|dock)
+        set_thresholds 75 80
+        ;;
+    eco)
+        set_thresholds 50 80
+        ;;
+    travel|full)
+        set_thresholds 95 100
+        ;;
+    status)
+        show_status
+        ;;
+    *)
+        echo "Usage: dell-battery-mode [status | normal (75-80%) | eco (50-80%) | travel (95-100%)]" >&2
+        exit 1
+        ;;
+esac

@@ -1,0 +1,17 @@
+#custom-control-center {
+    font-family: "Inter", "Font Awesome 6 Free Solid", "Font Awesome 5 Free Solid", "FontAwesome", sans-serif;
+    font-size: 13px;
+    padding: 0 10px;
+    margin: 2px 3px;
+    border-radius: 6px;
+    color: #f5f5f7;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+#custom-control-center:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+#custom-control-center.critical {
+    background-color: rgba(255, 69, 58, 0.25);
+}
