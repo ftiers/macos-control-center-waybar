@@ -8,6 +8,8 @@
 [![PyQt6](https://img.shields.io/badge/UI-PyQt6-41CD52.svg)](#)
 [![Languages](https://img.shields.io/badge/i18n-FR%20%7C%20EN%20%7C%20ES%20%7C%20DE%20%7C%20IT-orange.svg)](#multilingue--i18n)
 
+> 🌐 **Langue :** **🇫🇷 Français** | [🇬🇧 English](README_EN.md)
+
 Un **méga-plugin Centre de Contrôle style macOS** pour **Waybar** (Wayland : `labwc`, Sway, Hyprland…) regroupant en un seul module personnalisable : **Wi-Fi**, **Bluetooth & profils audio HFP/A2DP**, **Son & Micro**, **Multi-écrans (luminosité, résolution & Hz)**, **CPU / RAM / Températures / Ventilateur**, **Modes de charge batterie Dell**, **Automatisation temps réel**, **Notifications intégrées autonomes** et **Interface 5 langues**.
 
 > 📖 **Manuels détaillés :** [Manuel complet en Français](docs/MANUAL_FR.md) • [Full User Manual in English](docs/MANUAL_EN.md)
