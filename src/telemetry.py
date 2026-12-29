@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.7.4"
-APP_BUILD = "2026.12.29-r12"
+APP_VERSION = "1.7.5"
+APP_BUILD = "2026.12.29-r13"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -28,7 +28,47 @@ CONFIG_DIR = Path.home() / ".config" / "macos-control-center"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 WAYBAR_CFG = Path.home() / ".config" / "waybar" / "config.jsonc"
 CPU_STATE_FILE = Path(f"/tmp/macos-cc-cpu-{os.getuid()}.stat")
+CACHE_FILE = Path(f"/tmp/macos-cc-cache-{os.getuid()}.json")
 BATTERY_HELPER = "/usr/local/bin/dell-battery-mode"
+
+
+def _cache_get(key: str, ttl_s: float) -> Any:
+    try:
+        if not CACHE_FILE.is_file():
+            return None
+        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        entry = data.get(key)
+        if isinstance(entry, dict) and (time.time() - float(entry.get("ts", 0))) < ttl_s:
+            return entry.get("val")
+    except Exception:
+        pass
+    return None
+
+
+def _cache_set(key: str, val: Any) -> None:
+    try:
+        data: dict[str, Any] = {}
+        if CACHE_FILE.is_file():
+            data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        data[key] = {"ts": time.time(), "val": val}
+        CACHE_FILE.write_text(json.dumps(data), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _cache_clear(*keys: str) -> None:
+    try:
+        if not CACHE_FILE.is_file():
+            return
+        if not keys:
+            CACHE_FILE.unlink(missing_ok=True)
+            return
+        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+        for k in keys:
+            data.pop(k, None)
+        CACHE_FILE.write_text(json.dumps(data), encoding="utf-8")
+    except Exception:
+        pass
 LID_HELPER = "/usr/local/bin/macos-cc-lid-mode"
 WAYBAR_SIGNAL = 12
 
@@ -558,8 +598,13 @@ def set_battery_mode(mode: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def get_power_profile() -> str:
+    cached = _cache_get("power_profile", 6.0)
+    if isinstance(cached, str):
+        return cached
     p = run_cmd(["powerprofilesctl", "get"], timeout=1.5).strip()
-    return p if p in ("power-saver", "balanced", "performance") else "balanced"
+    val = p if p in ("power-saver", "balanced", "performance") else "balanced"
+    _cache_set("power_profile", val)
+    return val
 
 
 def set_power_profile(profile: str) -> bool:
@@ -567,6 +612,7 @@ def set_power_profile(profile: str) -> bool:
         return False
     res = subprocess.run(["powerprofilesctl", "set", profile], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if res.returncode == 0:
+        _cache_set("power_profile", profile)
         refresh_waybar()
         return True
     return False
@@ -1081,6 +1127,10 @@ def get_saved_wifi_ssids() -> set[str]:
 
 
 def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict[str, Any]:
+    if not include_networks and not rescan:
+        cached = _cache_get("wifi_summary", 4.0)
+        if isinstance(cached, dict):
+            return cached
     radio = run_cmd(["nmcli", "radio", "wifi"], timeout=1.5).strip().lower()
     enabled = radio == "enabled"
     ssid = ""
@@ -1119,17 +1169,21 @@ def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict
                 })
         networks.sort(key=lambda x: (not x["active"], -x["signal"]))
 
-    return {
+    res = {
         "enabled": enabled,
         "connected": bool(ssid),
         "ssid": ssid,
         "signal": signal,
         "networks": networks[:10],
     }
+    if not include_networks and not rescan:
+        _cache_set("wifi_summary", res)
+    return res
 
 
 def set_wifi_enabled(enable: bool) -> None:
     subprocess.run(["nmcli", "radio", "wifi", "on" if enable else "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    _cache_clear("wifi_summary")
     refresh_waybar()
 
 
@@ -1174,6 +1228,10 @@ def get_bt_device_battery(mac: str) -> int | None:
 
 
 def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
+    if not include_devices:
+        cached = _cache_get("bt_summary", 6.0)
+        if isinstance(cached, dict):
+            return cached
     show = run_cmd(["bluetoothctl", "show"], timeout=1.5)
     powered = "Powered: yes" in show
     connected_devices: list[dict[str, Any]] = []
@@ -1209,23 +1267,28 @@ def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
                     })
             paired_devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
 
-    return {
+    res = {
         "powered": powered,
         "connected": len(connected_devices) > 0,
         "connected_names": [d["name"] for d in connected_devices],
         "connected_devices": connected_devices,
         "devices": paired_devices,
     }
+    if not include_devices:
+        _cache_set("bt_summary", res)
+    return res
 
 
 def set_bluetooth_powered(enable: bool) -> None:
     subprocess.run(["bluetoothctl", "power", "on" if enable else "off"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    _cache_clear("bt_summary")
     refresh_waybar()
 
 
 def toggle_bluetooth_device(mac: str, currently_connected: bool) -> bool:
     action = "disconnect" if currently_connected else "connect"
     res = subprocess.run(["bluetoothctl", action, mac], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+    _cache_clear("bt_summary")
     refresh_waybar()
     return res.returncode == 0
 

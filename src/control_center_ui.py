@@ -9,6 +9,7 @@
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 import shutil
 import signal
@@ -1760,26 +1761,38 @@ class ControlCenterWindow(QWidget):
 
         def worker() -> None:
             try:
-                data: dict[str, Any] = {
-                    "wifi": tm.get_wifi_stats(include_networks=True, rescan=rescan_wifi),
-                    "bt": tm.get_bluetooth_stats(include_devices=True),
-                    "brightness": tm.get_brightness(),
-                    "display": tm.get_display_info(lang=self.lang),
-                    "audio": tm.get_audio_stats(include_sinks=True, include_sources=True, include_bt_cards=True),
-                    "power_profile": tm.get_power_profile(),
-                    "battery": tm.get_battery_stats(lang=self.lang),
-                    "cpu": tm.get_cpu_stats(),
-                    "ram": tm.get_ram_stats(),
-                    "thermal": tm.get_thermal_and_fan(lang=self.lang),
-                    "dnd": tm.is_dnd_enabled(),
-                    "caffeine": tm.get_caffeine_status(),
-                    "pomodoro": tm.get_pomodoro_status(notify_transition=True),
-                    "night": tm.get_night_light_status(),
-                    "media": tm.get_media_status(),
-                }
-                if need_det:
-                    data["disk"] = tm.get_disk_stats()
-                    data["procs"] = tm.get_top_processes(limit=5)
+                with ThreadPoolExecutor(max_workers=6) as pool:
+                    f_wifi = pool.submit(tm.get_wifi_stats, self._wifi_expanded, rescan_wifi)
+                    f_bt = pool.submit(tm.get_bluetooth_stats, self._bt_expanded)
+                    f_aud = pool.submit(tm.get_audio_stats, True, True, True)
+                    f_pprof = pool.submit(tm.get_power_profile)
+                    f_th = pool.submit(tm.get_thermal_and_fan, self.lang)
+                    f_bat = pool.submit(tm.get_battery_stats, self.lang)
+                    f_disp = pool.submit(tm.get_display_info, self.lang)
+                    f_media = pool.submit(tm.get_media_status)
+
+                    data: dict[str, Any] = {
+                        "brightness": tm.get_brightness(),
+                        "cpu": tm.get_cpu_stats(),
+                        "ram": tm.get_ram_stats(),
+                        "dnd": tm.is_dnd_enabled(),
+                        "caffeine": tm.get_caffeine_status(),
+                        "pomodoro": tm.get_pomodoro_status(notify_transition=True),
+                        "night": tm.get_night_light_status(),
+                    }
+                    if need_det:
+                        data["disk"] = tm.get_disk_stats()
+                        data["procs"] = tm.get_top_processes(limit=5)
+
+                    data["wifi"] = f_wifi.result()
+                    data["bt"] = f_bt.result()
+                    data["audio"] = f_aud.result()
+                    data["power_profile"] = f_pprof.result()
+                    data["thermal"] = f_th.result()
+                    data["battery"] = f_bat.result()
+                    data["display"] = f_disp.result()
+                    data["media"] = f_media.result()
+
                 if not self._closing:
                     self.telemetry_ready.emit(data)
             finally:
