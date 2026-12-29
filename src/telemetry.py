@@ -692,7 +692,7 @@ def set_power_profile(profile: str) -> bool:
     res = subprocess.run(["powerprofilesctl", "set", profile], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if res.returncode == 0:
         _cache_set("power_profile", profile)
-        STATE_SNAPSHOT_FILE.unlink(missing_ok=True)
+        _patch_snapshot("power_profile", profile)
         refresh_waybar()
         return True
     return False
@@ -1032,31 +1032,61 @@ def get_audio_stats(include_sinks: bool = False, include_sources: bool = False, 
     }
 
 
+def _patch_snapshot(section: str, updates: dict[str, Any] | str) -> None:
+    """Met à jour instantanément une section du snapshot (0,2 ms) pour Waybar sans attendre 2,5 s."""
+    try:
+        if not STATE_SNAPSHOT_FILE.is_file():
+            return
+        data = json.loads(STATE_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return
+        if isinstance(updates, dict) and isinstance(data.get(section), dict):
+            data[section].update(updates)
+        else:
+            data[section] = updates
+        data["ts"] = time.time()
+        tmp = STATE_SNAPSHOT_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, STATE_SNAPSHOT_FILE)
+    except Exception:
+        pass
+
+
 def set_volume_pct(pct: int) -> None:
     pct = max(0, min(120, int(pct)))
     subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    _patch_snapshot("audio", {"volume": pct})
     refresh_waybar()
 
 
 def set_mic_volume_pct(pct: int) -> None:
     pct = max(0, min(150, int(pct)))
     subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SOURCE@", f"{pct}%"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    _patch_snapshot("audio", {"mic_volume": pct})
     refresh_waybar()
 
 
 def adjust_volume(delta_pct: int) -> None:
     sign = "+" if delta_pct >= 0 else "-"
     subprocess.run(["wpctl", "set-volume", "-l", "1.2", "@DEFAULT_AUDIO_SINK@", f"{abs(delta_pct)}%{sign}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=1.0).strip()
+    m = re.search(r"Volume:\s*([0-9.]+)", out)
+    if m:
+        _patch_snapshot("audio", {"volume": int(round(float(m.group(1)) * 100)), "muted": "[MUTED]" in out})
     refresh_waybar()
 
 
 def toggle_mute() -> None:
     subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], timeout=1.0).strip()
+    _patch_snapshot("audio", {"muted": "[MUTED]" in out})
     refresh_waybar()
 
 
 def toggle_mic_mute() -> None:
     subprocess.run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SOURCE@", "toggle"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    out = run_cmd(["wpctl", "get-volume", "@DEFAULT_AUDIO_SOURCE@"], timeout=1.0).strip()
+    _patch_snapshot("audio", {"mic_muted": "[MUTED]" in out})
     refresh_waybar()
 
 

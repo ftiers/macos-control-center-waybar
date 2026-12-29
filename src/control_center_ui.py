@@ -2440,7 +2440,10 @@ class ControlCenterWindow(QWidget):
         tm.set_volume_pct(self.slider_vol.value())
 
     def _on_toggle_mute(self) -> None:
-        self._run_bg(tm.toggle_mute, 200)
+        new_muted = not getattr(self, "_aud_muted", False)
+        self._aud_muted = new_muted
+        self._update_vol_visuals(self.slider_vol.value(), new_muted)
+        self._run_bg(tm.toggle_mute, 80)
 
     def _update_mic_visuals(self, vol: int, muted: bool) -> None:
         icon = "" if muted else ""
@@ -2462,10 +2465,15 @@ class ControlCenterWindow(QWidget):
         tm.set_mic_volume_pct(self.slider_mic.value())
 
     def _on_toggle_mic(self) -> None:
-        self._run_bg(tm.toggle_mic_mute, 200)
+        new_muted = not getattr(self, "_mic_muted", False)
+        self._mic_muted = new_muted
+        self._update_mic_visuals(self.slider_mic.value(), new_muted)
+        self._run_bg(tm.toggle_mic_mute, 80)
 
     def _on_toggle_dnd(self) -> None:
-        self._run_bg(tm.toggle_dnd, 150)
+        cur = self.btn_dnd.property("state") == "travel"
+        self._set_prop(self.btn_dnd, "state", "" if cur else "travel")
+        self._run_bg(tm.toggle_dnd, 80)
 
     def _on_toggle_caffeine(self) -> None:
         if tm.is_caffeine_enabled():
@@ -2592,10 +2600,15 @@ class ControlCenterWindow(QWidget):
             self._run_bg(lambda: tm.set_bt_card_profile(card, mode, switch_sink=True, switch_source=True), 800)
 
     def _on_set_pprof(self, profile: str) -> None:
-        self._run_bg(lambda: tm.set_power_profile(profile), 250)
+        p_states = {"power-saver": "eco", "balanced": "normal", "performance": "travel"}
+        for key, btn in self.btn_pprof.items():
+            self._set_prop(btn, "state", p_states[key] if key == profile else "")
+        self._run_bg(lambda: tm.set_power_profile(profile), 100)
 
     def _on_set_bmode(self, mode: str) -> None:
-        self._run_bg(lambda: tm.set_battery_mode(mode), 500)
+        for key, btn in self.btn_bmode.items():
+            self._set_prop(btn, "state", key if key == mode else "")
+        self._run_bg(lambda: tm.set_battery_mode(mode), 250)
 
     # ------------------------------------------------------------------
     # ENREGISTREMENT PARAMÈTRES WAYBAR
