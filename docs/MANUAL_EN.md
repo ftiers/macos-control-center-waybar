@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.7.2**
+Version **1.7.3**
 
 ---
 

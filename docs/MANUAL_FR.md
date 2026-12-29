@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.7.2**
+Version **1.7.3**
 
 ---
 

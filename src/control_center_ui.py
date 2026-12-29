@@ -477,6 +477,7 @@ class ControlCenterWindow(QWidget):
         self.stack.addWidget(self._build_automation_tab())
         self.stack.addWidget(self._build_settings_tab())
         self.stack.addWidget(self._build_about_tab())
+        self._power_page_idx = self.stack.addWidget(self._build_power_page())
 
         self.setStyleSheet(QSS)
         self.switch_tab(initial_tab)
@@ -736,6 +737,7 @@ class ControlCenterWindow(QWidget):
         # --- Bandeau Pomodoro optionnel (activable dans Config) ---
         self.pomo_card = self._make_card()
         self.pomo_card.setVisible(bool(self.cfg.get("pomodoro_enabled", False)))
+        self.pomo_card.setToolTip("Pomodoro : 25 min Focus → 5 min Pause → 15 min Pause longue (toutes les 4 sessions)")
         pml = QHBoxLayout(self.pomo_card)
         pml.setContentsMargins(10, 6, 10, 6)
         pml.setSpacing(6)
@@ -1724,7 +1726,7 @@ class ControlCenterWindow(QWidget):
     def changeEvent(self, event: QEvent | None) -> None:
         if event and event.type() == QEvent.Type.ActivationChange:
             if not self.isActiveWindow() and self.cfg.get("auto_close_on_blur", False):
-                if self.stack.currentIndex() not in (2, 3, 4):
+                if self.stack.currentIndex() not in (2, 3, 4, self._power_page_idx):
                     QTimer.singleShot(120, self._close_if_inactive)
         super().changeEvent(event)
 
@@ -2319,31 +2321,25 @@ class ControlCenterWindow(QWidget):
         pos = self.btn_caffeine.mapToGlobal(self.btn_caffeine.rect().bottomLeft())
         menu.exec(pos)
 
-    def _open_lxqt_power_dialog(self) -> None:
-        """Menu de session / alimentation inspiré du dialogue par défaut de LXQt (lxqt-leave)."""
-        dlg = QDialog(self)
-        dlg.setWindowTitle(self.t("pwr_dialog_title"))
-        dlg.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        dlg.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        dlg.setFixedWidth(390)
-
-        outer = QVBoxLayout(dlg)
-        outer.setContentsMargins(4, 4, 4, 4)
-        box = QWidget(dlg)
-        box.setObjectName("RootContainer")
-        outer.addWidget(box)
-
-        lay = QVBoxLayout(box)
-        lay.setContentsMargins(16, 14, 16, 14)
+    def _build_power_page(self) -> QWidget:
+        """Page intégrée Session & Alimentation style LXQt (aucune fenêtre séparée, zéro bug Wayland)."""
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(10)
+
+        card = self._make_card()
+        cl = QVBoxLayout(card)
+        cl.setContentsMargins(16, 16, 16, 16)
+        cl.setSpacing(12)
 
         title = QLabel(f"  {self.t('pwr_dialog_title')}")
         title.setProperty("class", "Title")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(title)
+        cl.addWidget(title)
 
         grid = QGridLayout()
-        grid.setSpacing(8)
+        grid.setSpacing(10)
         actions = [
             ("logout", "", "pwr_logout", "pwr_desc_logout", False, False),
             ("lock", "", "pwr_lock", "pwr_desc_lock", False, False),
@@ -2360,19 +2356,27 @@ class ControlCenterWindow(QWidget):
                 b.setProperty("danger", "true")
             b.setToolTip(self.t(dkey))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setMinimumHeight(64)
-            b.clicked.connect(lambda _=False, a=act, k=tkey, c=confirm: (dlg.accept(), self._on_power_action(a, k, c)))
+            b.setMinimumHeight(78)
+            b.clicked.connect(lambda _=False, a=act, k=tkey, c=confirm: self._on_power_action(a, k, c))
             grid.addWidget(b, idx // 3, idx % 3)
-        lay.addLayout(grid)
+        cl.addLayout(grid)
 
-        btn_cancel = QPushButton(self.t("pwr_cancel"))
+        btn_cancel = QPushButton(f"←  {self.t('pwr_cancel')}")
         btn_cancel.setProperty("class", "ModePill")
         btn_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
-        btn_cancel.clicked.connect(dlg.reject)
-        lay.addWidget(btn_cancel)
+        btn_cancel.clicked.connect(lambda: self.switch_tab(0))
+        cl.addWidget(btn_cancel)
+        lay.addWidget(card)
+        return page
 
-        dlg.setStyleSheet(QSS)
-        dlg.exec()
+    def _open_lxqt_power_dialog(self) -> None:
+        """Affiche la page Session & Alimentation directement dans la fenêtre principale."""
+        self.stack.setCurrentIndex(self._power_page_idx)
+        for b in self.tab_btns:
+            b.setProperty("active", "false")
+            b.style().unpolish(b)
+            b.style().polish(b)
+        self._fit_height()
 
     def _on_toggle_night_light(self) -> None:
         self._run_bg(tm.toggle_night_light, 250)
