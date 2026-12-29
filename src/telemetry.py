@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.6.0"
-APP_BUILD = "2026.12.29-r7"
+APP_VERSION = "1.7.0"
+APP_BUILD = "2026.12.29-r8"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -1499,6 +1499,67 @@ def get_media_status() -> dict[str, Any]:
 def media_action(action: str) -> None:
     if action in ("play-pause", "previous", "next") and shutil.which("playerctl"):
         subprocess.run(["playerctl", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+# ---------------------------------------------------------------------------
+# CAFFEINE (systemd-inhibit idle:sleep)
+# ---------------------------------------------------------------------------
+
+CAFFEINE_PID_FILE = Path(f"/run/user/{os.getuid()}/macos-cc-caffeine.pid")
+
+
+def is_caffeine_enabled() -> bool:
+    if CAFFEINE_PID_FILE.is_file():
+        try:
+            pid = int(CAFFEINE_PID_FILE.read_text(encoding="utf-8").strip())
+            os.kill(pid, 0)
+            return True
+        except Exception:
+            CAFFEINE_PID_FILE.unlink(missing_ok=True)
+    return False
+
+
+def toggle_caffeine(notify: bool = True) -> bool:
+    enabled = False
+    if is_caffeine_enabled():
+        try:
+            pid = int(CAFFEINE_PID_FILE.read_text(encoding="utf-8").strip())
+            os.kill(pid, 15)
+        except Exception:
+            pass
+        CAFFEINE_PID_FILE.unlink(missing_ok=True)
+        enabled = False
+    else:
+        if shutil.which("systemd-inhibit"):
+            proc = subprocess.Popen(
+                [
+                    "systemd-inhibit",
+                    "--what=idle:sleep",
+                    "--who=macOS Control Center",
+                    "--why=Caffeine mode active",
+                    "sleep",
+                    "infinity",
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            CAFFEINE_PID_FILE.parent.mkdir(parents=True, exist_ok=True)
+            CAFFEINE_PID_FILE.write_text(f"{proc.pid}\n", encoding="utf-8")
+            enabled = True
+
+    refresh_waybar()
+    if notify:
+        cfg = load_config()
+        lang = get_active_lang(cfg)
+        send_notification(
+            t("caffeine", lang),
+            t("caffeine_on" if enabled else "caffeine_off", lang),
+            icon="",
+            sync_id="9921",
+            cfg=cfg,
+        )
+    return enabled
 
 
 # ---------------------------------------------------------------------------

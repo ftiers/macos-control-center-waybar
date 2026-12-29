@@ -666,9 +666,9 @@ class ControlCenterWindow(QWidget):
 
         lay.addLayout(media_row)
 
-        # --- Rangée rapide : Ne pas déranger & Mode Nuit ---
+        # --- Rangée rapide : Ne pas déranger, Mode Nuit & Caffeine ---
         quick_row = QHBoxLayout()
-        quick_row.setSpacing(8)
+        quick_row.setSpacing(6)
         self.btn_dnd = QPushButton(f"  {self.t('dnd')}")
         self.btn_dnd.setProperty("class", "ModePill")
         self.btn_dnd.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -682,6 +682,13 @@ class ControlCenterWindow(QWidget):
         self.btn_night.setToolTip(self.t("tip_night"))
         self.btn_night.clicked.connect(self._on_toggle_night_light)
         quick_row.addWidget(self.btn_night, 1)
+
+        self.btn_caffeine = QPushButton(f"  {self.t('caffeine')}")
+        self.btn_caffeine.setProperty("class", "ModePill")
+        self.btn_caffeine.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_caffeine.setToolTip(self.t("tip_caffeine"))
+        self.btn_caffeine.clicked.connect(self._on_toggle_caffeine)
+        quick_row.addWidget(self.btn_caffeine, 1)
         lay.addLayout(quick_row)
 
         # --- Bandeau dynamique Média MPRIS (visible uniquement si lecteur actif) ---
@@ -1679,6 +1686,7 @@ class ControlCenterWindow(QWidget):
                     "ram": tm.get_ram_stats(),
                     "thermal": tm.get_thermal_and_fan(lang=self.lang),
                     "dnd": tm.is_dnd_enabled(),
+                    "caffeine": tm.is_caffeine_enabled(),
                     "night": tm.get_night_light_status(),
                     "media": tm.get_media_status(),
                 }
@@ -1826,9 +1834,11 @@ class ControlCenterWindow(QWidget):
             self._active_bt_card = ""
             self.bt_prof_card.setVisible(False)
 
-        # DND & Mode Nuit
+        # DND, Caffeine & Mode Nuit
         dnd_on = bool(d.get("dnd", False))
         self._set_prop(self.btn_dnd, "state", "travel" if dnd_on else "")
+        caff_on = bool(d.get("caffeine", False))
+        self._set_prop(self.btn_caffeine, "state", "travel" if caff_on else "")
         night = d.get("night", {})
         if night.get("available"):
             self.btn_night.setEnabled(True)
@@ -2186,6 +2196,9 @@ class ControlCenterWindow(QWidget):
 
     def _on_toggle_dnd(self) -> None:
         self._run_bg(tm.toggle_dnd, 150)
+
+    def _on_toggle_caffeine(self) -> None:
+        self._run_bg(lambda: tm.toggle_caffeine(notify=True), 150)
 
     def _on_toggle_night_light(self) -> None:
         self._run_bg(tm.toggle_night_light, 250)

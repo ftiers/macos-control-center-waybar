@@ -53,6 +53,7 @@ def emit_status() -> None:
         bat = f_bat.result()
 
     dnd = tm.is_dnd_enabled(cfg)
+    caffeine = tm.is_caffeine_enabled()
 
     segments: list[str] = []
     classes: list[str] = ["macos-cc"]
@@ -144,7 +145,9 @@ def emit_status() -> None:
         b_txt = f"{bat['state_icon']} {bat['level_icon']}" if compact else f"{bat['state_icon']} {bat['level_icon']} {bat['capacity']}%"
         segments.append(span(b_txt, b_col, bold=(bat["status"] == "Charging" or is_crit)))
 
-    # Icône Centre de Contrôle macOS (+ indicateur DND si actif)
+    # Icône Centre de Contrôle macOS (+ indicateurs Caffeine / DND si actifs)
+    if caffeine:
+        segments.append(span("", "#ff9f0a"))
     if dnd:
         segments.append(span("", "#bf5af2"))
     if items.get("cc_icon", True) or not segments:
@@ -184,6 +187,8 @@ def emit_status() -> None:
             tip_lines.append(
                 f"{tr('energy')} : {bat['cur_wh']}/{bat['full_wh']} Wh ({bat['volt_v']} V • {bat['amp_a']} A) • {bat['temp_c']}°C"
             )
+    if caffeine:
+        tip_lines.append(f" {tr('caffeine_on')}")
     tip_lines.append("")
     tip_lines.append(tr("wb_click_left"))
     tip_lines.append(tr("wb_click_right"))

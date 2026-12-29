@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.6.0**
+Version **1.7.0**
 
 ---
 
@@ -32,6 +32,7 @@ Version **1.6.0**
 * **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list with **live battery %** on connected devices.
 * **Quick Toggles**:
   * **Do Not Disturb (``)**: silences/restores plugin notifications (and syncs `dunstctl`/`makoctl` if installed), showing a purple indicator in Waybar.
+  * **Caffeine (``)**: prevents idle lock and automatic suspend via `systemd-inhibit` (`idle:sleep`), showing an orange coffee cup icon in Waybar.
   * **Night Light (``)**: toggles blue-light filtering via `wlsunset` or `gammastep` when installed.
 * **MPRIS Media Bar** *(shown automatically when `playerctl` detects an active player)*: track/artist display with Previous / Play-Pause / Next controls.
 * **Display**:

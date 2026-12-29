@@ -280,6 +280,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pwr_poweroff": " Éteindre",
         "pwr_confirm_title": "Confirmation",
         "pwr_confirm_body": "Voulez-vous vraiment {action} l'ordinateur ?",
+        "caffeine": "Caféine",
+        "tip_caffeine": "Empêcher la mise en veille et le verrouillage automatique",
+        "caffeine_on": "Caféine activée — veille bloquée",
+        "caffeine_off": "Caféine désactivée — veille normale",
     },
     "en": {
         "app_title": "macOS Control Center",
@@ -520,6 +524,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pwr_poweroff": " Power off",
         "pwr_confirm_title": "Confirmation",
         "pwr_confirm_body": "Are you sure you want to {action}?",
+        "caffeine": "Caffeine",
+        "tip_caffeine": "Prevent automatic idle lock and suspend",
+        "caffeine_on": "Caffeine enabled — sleep inhibited",
+        "caffeine_off": "Caffeine disabled — normal sleep",
     },
     "es": {
         "app_title": "Centro de Control macOS",
@@ -760,6 +768,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pwr_poweroff": " Apagar",
         "pwr_confirm_title": "Confirmación",
         "pwr_confirm_body": "¿Seguro que deseas {action}?",
+        "caffeine": "Cafeína",
+        "tip_caffeine": "Evitar bloqueo y suspensión automática",
+        "caffeine_on": "Cafeína activada — suspensión bloqueada",
+        "caffeine_off": "Cafeína desactivada — suspensión normal",
     },
     "de": {
         "app_title": "macOS Kontrollzentrum",
@@ -1000,6 +1012,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pwr_poweroff": " Aus",
         "pwr_confirm_title": "Bestätigung",
         "pwr_confirm_body": "Möchten Sie den Computer wirklich {action}?",
+        "caffeine": "Koffein",
+        "tip_caffeine": "Automatische Sperre und Ruhezustand verhindern",
+        "caffeine_on": "Koffein aktiv — Ruhezustand blockiert",
+        "caffeine_off": "Koffein aus — normaler Ruhezustand",
     },
     "it": {
         "app_title": "Centro di Controllo macOS",
@@ -1240,6 +1256,10 @@ STRINGS: dict[str, dict[str, str]] = {
         "pwr_poweroff": " Spegni",
         "pwr_confirm_title": "Conferma",
         "pwr_confirm_body": "Vuoi davvero {action} il computer?",
+        "caffeine": "Caffeina",
+        "tip_caffeine": "Impedisci blocco e sospensione automatica",
+        "caffeine_on": "Caffeina attiva — sospensione bloccata",
+        "caffeine_off": "Caffeina disattiva — sospensione normale",
     },
 }
 
