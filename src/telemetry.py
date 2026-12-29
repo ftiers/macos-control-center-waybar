@@ -228,10 +228,17 @@ def refresh_waybar(reload_config: bool = False) -> None:
     if reload_config:
         subprocess.run(["pkill", "-SIGUSR2", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
         return
-    # Réveille instantanément le processus macos-cc-waybar stream (0 fork)
-    subprocess.run(["pkill", "-SIGUSR1", "-f", "waybar_module.py stream"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    subprocess.run(["pkill", "-SIGUSR1", "-f", "macos-cc-waybar stream"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    subprocess.run(["pkill", f"-RTMIN+{WAYBAR_SIGNAL}", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    # Réveille instantanément le processus stream (0 fork, zéro clignotement dans Waybar).
+    # Utilise une regex ancrée sur python3 pour ne jamais signaler un shell parent.
+    # Ne PAS envoyer RTMIN+12 à Waybar si stream tourne, car Waybar tue/relance le module (disparition brève).
+    r1 = subprocess.run(
+        ["pkill", "-SIGUSR1", "-f", "^python3 .*(macos-cc-waybar|waybar_module\\.py) stream$"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if r1.returncode != 0:
+        subprocess.run(["pkill", f"-RTMIN+{WAYBAR_SIGNAL}", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def has_system_notification_daemon() -> bool:
