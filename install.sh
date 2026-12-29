@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.5.0)
+# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.6.0)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,6 +11,7 @@ CONFIG_DIR="${HOME}/.config/macos-control-center"
 WAYBAR_DIR="${HOME}/.config/waybar"
 
 INSTALL_DELL=0
+INSTALL_LID=0
 CONFIGURE_WAYBAR=0
 CONFIGURE_LABWC=0
 ADD_KEYBIND=0
@@ -24,6 +25,7 @@ Options:
   --configure-labwc    Ajoute/met à jour les règles de placement sous Waybar dans ~/.config/labwc/rc.xml
   --add-keybind        Ajoute le raccourci clavier Super+C (W-c) dans ~/.config/labwc/rc.xml
   --with-dell-battery  Installe /usr/local/bin/dell-battery-mode (multi-marques BAT*) + règle sudoers
+  --with-lid-control   Installe /usr/local/bin/macos-cc-lid-mode (capot fermé logind) + règle sudoers
   --all                Active toutes les options ci-dessus
   -h, --help           Affiche cette aide
 EOF
@@ -35,11 +37,13 @@ for arg in "$@"; do
         --configure-labwc)  CONFIGURE_LABWC=1 ;;
         --add-keybind)      ADD_KEYBIND=1 ;;
         --with-dell-battery) INSTALL_DELL=1 ;;
+        --with-lid-control)  INSTALL_LID=1 ;;
         --all)
             CONFIGURE_WAYBAR=1
             CONFIGURE_LABWC=1
             ADD_KEYBIND=1
             INSTALL_DELL=1
+            INSTALL_LID=1
             ;;
         -h|--help)
             usage
@@ -226,6 +230,22 @@ EOF
     echo "✔ dell-battery-mode et règle sudoers installés pour ${CURRENT_USER}."
 else
     echo "ℹ Optionnel : relance avec --with-dell-battery pour activer les modes Éco/Normal/Travel sans mot de passe."
+fi
+
+if [[ "$INSTALL_LID" -eq 1 ]]; then
+    CURRENT_USER="$(id -un)"
+    sudo install -m 0755 -o root -g root "${REPO_DIR}/scripts/macos-cc-lid-mode" /usr/local/bin/macos-cc-lid-mode
+    TMP_SUDOERS="$(mktemp)"
+    cat <<EOF > "$TMP_SUDOERS"
+${CURRENT_USER} ALL=(root) NOPASSWD: /usr/local/bin/macos-cc-lid-mode
+EOF
+    chmod 0440 "$TMP_SUDOERS"
+    sudo visudo -cf "$TMP_SUDOERS"
+    sudo install -m 0440 -o root -g root "$TMP_SUDOERS" /etc/sudoers.d/macos-cc-lid-mode
+    rm -f "$TMP_SUDOERS"
+    echo "✔ macos-cc-lid-mode et règle sudoers installés pour ${CURRENT_USER}."
+else
+    echo "ℹ Optionnel : relance avec --with-lid-control pour configurer le capot fermé (batterie/secteur/dock) sans mot de passe."
 fi
 
 echo ""

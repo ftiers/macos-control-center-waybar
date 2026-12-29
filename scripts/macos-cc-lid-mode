@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Helper privilégié pour configurer le comportement du capot fermé (systemd-logind)
+# Écrit /etc/systemd/logind.conf.d/99-macos-cc-lid.conf et recharge logind via SIGHUP
+# (ne ferme PAS la session graphique active).
+set -euo pipefail
+
+CONF_FILE="/etc/systemd/logind.conf.d/99-macos-cc-lid.conf"
+
+valid_action() {
+    case "$1" in
+        suspend|hibernate|suspend-then-hibernate|lock|ignore|poweroff) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+show_status() {
+    python3 - <<'PY'
+import glob
+from pathlib import Path
+
+vals = {
+    "HandleLidSwitch": "suspend",
+    "HandleLidSwitchExternalPower": "suspend",
+    "HandleLidSwitchDocked": "ignore",
+}
+files = ["/etc/systemd/logind.conf"] + sorted(glob.glob("/etc/systemd/logind.conf.d/*.conf"))
+for path in files:
+    p = Path(path)
+    if not p.is_file():
+        continue
+    for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or "=" not in s:
+            continue
+        k, v = s.split("=", 1)
+        k = k.strip()
+        if k in vals:
+            vals[k] = v.strip()
+for k, v in vals.items():
+    print(f"{k}={v}")
+PY
+}
+
+ACTION="${1:-status}"
+case "$ACTION" in
+    status)
+        show_status
+        ;;
+    set)
+        if [[ "${EUID}" -ne 0 ]]; then
+            echo "Exécute avec sudo : sudo macos-cc-lid-mode set <battery> <ac> <docked>" >&2
+            exit 1
+        fi
+        BAT_ACT="${2:-}"
+        AC_ACT="${3:-}"
+        DOCK_ACT="${4:-}"
+        if ! valid_action "$BAT_ACT" || ! valid_action "$AC_ACT" || ! valid_action "$DOCK_ACT"; then
+            echo "Action invalide. Choix : suspend | hibernate | suspend-then-hibernate | lock | ignore | poweroff" >&2
+            exit 1
+        fi
+        mkdir -p /etc/systemd/logind.conf.d
+        cat <<EOF > "$CONF_FILE"
+# Géré par macos-control-center-waybar
+[Login]
+HandleLidSwitch=${BAT_ACT}
+HandleLidSwitchExternalPower=${AC_ACT}
+HandleLidSwitchDocked=${DOCK_ACT}
+EOF
+        chmod 0644 "$CONF_FILE"
+        # Recharge propre de systemd-logind sans fermer la session utilisateur
+        systemctl kill -s HUP systemd-logind 2>/dev/null || true
+        echo "✔ Comportement capot fermé mis à jour : batterie=${BAT_ACT}, secteur=${AC_ACT}, dock=${DOCK_ACT}."
+        ;;
+    *)
+        echo "Usage: macos-cc-lid-mode [status | set <battery> <ac> <docked>]" >&2
+        exit 1
+        ;;
+esac

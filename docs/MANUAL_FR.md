@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.5.0**
+Version **1.6.0**
 
 ---
 
@@ -46,6 +46,8 @@ Version **1.5.0**
 * **Bandeau Casque Bluetooth** *(apparaît automatiquement lorsqu’un casque BT audio est connecté, avec **sélecteur déroulant** si plusieurs casques sont branchés et affichage du % de batterie)* :
   * **`Hi-Fi (A2DP)`** : qualité stéréo maximale (LDAC / AAC / SBC-XQ) et micro PC actif.
   * **`Son + Micro (HFP)`** : profil appel/visio (`mSBC`) basculant automatiquement la sortie et le micro sur le casque Bluetooth.
+* **Capot fermé (`systemd-logind`)** : dans l’onglet **` Auto`**, configurez séparément l’action à la fermeture du capot **Sur batterie**, **Sur secteur** et **Avec écran externe / dock** (`Veille`, `Hibernation`, `Veille → Hiber.`, `Verrouiller`, `Rester allumé`, `Éteindre`). *(Nécessite `./install.sh --with-lid-control` pour appliquer sans mot de passe ; `systemd-logind` est rechargé par `SIGHUP` sans fermer votre session.)*
+* **Barre Power** : en bas de l’onglet **` Contrôle`**, accès direct à **Verrouiller**, **Veille**, **Hibernation**, **Déconnexion**, **Redémarrer** et **Éteindre** (avec confirmation).
 * **Profil CPU** : bascule `power-profiles-daemon` (`Éco`, `Équilibré`, `Performance`).
 * **Mode de charge batterie (Dell)** :
   * **Éco (`50–80 %`)** : idéal en poste fixe permanent, préservation maximale de la batterie.

@@ -30,6 +30,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QProgressBar,
     QPushButton,
     QSlider,
@@ -821,6 +822,27 @@ class ControlCenterWindow(QWidget):
         tl.addWidget(self.lbl_bat_sub)
         lay.addWidget(tel_card)
 
+        # --- Rangée Power : Verrouiller / Veille / Hibernation / Déconnexion / Redémarrer / Éteindre ---
+        pwr_card = self._make_card()
+        pwrl = QHBoxLayout(pwr_card)
+        pwrl.setContentsMargins(8, 6, 8, 6)
+        pwrl.setSpacing(4)
+        pwr_items = [
+            ("lock", "pwr_lock", False),
+            ("suspend", "pwr_suspend", False),
+            ("hibernate", "pwr_hibernate", False),
+            ("logout", "pwr_logout", False),
+            ("reboot", "pwr_reboot", True),
+            ("poweroff", "pwr_poweroff", True),
+        ]
+        for act, tkey, need_confirm in pwr_items:
+            b = QPushButton(self.t(tkey))
+            b.setProperty("class", "IconSmall")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, a=act, k=tkey, c=need_confirm: self._on_power_action(a, k, c))
+            pwrl.addWidget(b, 1)
+        lay.addWidget(pwr_card)
+
         return page
 
     # ------------------------------------------------------------------
@@ -1052,6 +1074,57 @@ class ControlCenterWindow(QWidget):
         btal.addLayout(bt_row2)
         lay.addWidget(c_bt_auto)
 
+        # Carte Capot fermé (systemd-logind)
+        lid_cur = tm.get_lid_policy()
+        c_lid = self._make_card()
+        ll = QVBoxLayout(c_lid)
+        ll.setContentsMargins(10, 7, 10, 7)
+        ll.setSpacing(5)
+        lid_hdr = QHBoxLayout()
+        lid_t = QLabel(self.t("lid_title"))
+        lid_t.setProperty("class", "Title")
+        btn_lid_apply = QPushButton(self.t("lid_apply"))
+        btn_lid_apply.setProperty("class", "IconSmall")
+        btn_lid_apply.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_lid_apply.clicked.connect(self._on_apply_lid_policy)
+        lid_hdr.addWidget(lid_t)
+        lid_hdr.addStretch()
+        lid_hdr.addWidget(btn_lid_apply)
+        ll.addLayout(lid_hdr)
+
+        lid_row = QHBoxLayout()
+        lid_row.setSpacing(6)
+        lid_opts = [
+            ("suspend", "lid_suspend"),
+            ("hibernate", "lid_hibernate"),
+            ("suspend-then-hibernate", "lid_sth"),
+            ("lock", "lid_lock"),
+            ("ignore", "lid_ignore"),
+            ("poweroff", "lid_poweroff"),
+        ]
+
+        def make_lid_combo(cur_val: str) -> QComboBox:
+            cb = QComboBox()
+            sel = 0
+            for idx, (val, tkey) in enumerate(lid_opts):
+                cb.addItem(self.t(tkey), val)
+                if val == cur_val:
+                    sel = idx
+            cb.setCurrentIndex(sel)
+            return cb
+
+        self.combo_lid_bat = make_lid_combo(lid_cur["battery"])
+        self.combo_lid_ac = make_lid_combo(lid_cur["ac"])
+        self.combo_lid_dock = make_lid_combo(lid_cur["docked"])
+
+        for lbl_key, cb in [("lid_battery", self.combo_lid_bat), ("lid_ac", self.combo_lid_ac), ("lid_docked", self.combo_lid_dock)]:
+            lb = QLabel(self.t(lbl_key))
+            lb.setProperty("class", "Subtle")
+            lid_row.addWidget(lb)
+            lid_row.addWidget(cb, 1)
+        ll.addLayout(lid_row)
+        lay.addWidget(c_lid)
+
         foot = QHBoxLayout()
         foot.setSpacing(8)
         btn_save_auto = QPushButton(self.t("auto_save"))
@@ -1249,6 +1322,37 @@ class ControlCenterWindow(QWidget):
         self._run_bg(lambda: tm.apply_bt_audio_automation(None, cfg=self.cfg), 600)
         self.lbl_auto_status.setText(self.t("auto_bt_applied"))
         QTimer.singleShot(2500, lambda: self.lbl_auto_status.setText(""))
+
+    def _on_apply_lid_policy(self) -> None:
+        b = str(self.combo_lid_bat.currentData())
+        a = str(self.combo_lid_ac.currentData())
+        d = str(self.combo_lid_dock.currentData())
+
+        def do_lid() -> None:
+            ok, err = tm.set_lid_policy(b, a, d)
+            if ok:
+                tm.send_notification(self.t("lid_title"), self.t("lid_applied"), icon="", sync_id="9920")
+            else:
+                tm.send_notification(self.t("lid_title"), f"{self.t('lid_err')} ({err})", icon="", sync_id="9920")
+
+        self._run_bg(do_lid, 300)
+        self.lbl_auto_status.setText(self.t("lid_applied"))
+        QTimer.singleShot(2500, lambda: self.lbl_auto_status.setText(""))
+
+    def _on_power_action(self, action: str, tkey: str, confirm: bool) -> None:
+        if confirm:
+            label = self.t(tkey).split(" ", 1)[-1].lower()
+            ans = QMessageBox.question(
+                self,
+                self.t("pwr_confirm_title"),
+                self.t("pwr_confirm_body", action=label),
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if ans != QMessageBox.StandardButton.Yes:
+                return
+        self.close()
+        tm.power_action(action)
 
     def _on_save_automation(self) -> None:
         self._collect_automation_cfg()

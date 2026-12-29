@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.5.0"
-APP_BUILD = "2026.12.29-r6"
+APP_VERSION = "1.6.0"
+APP_BUILD = "2026.12.29-r7"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -29,6 +29,7 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 WAYBAR_CFG = Path.home() / ".config" / "waybar" / "config.jsonc"
 CPU_STATE_FILE = Path(f"/tmp/macos-cc-cpu-{os.getuid()}.stat")
 BATTERY_HELPER = "/usr/local/bin/dell-battery-mode"
+LID_HELPER = "/usr/local/bin/macos-cc-lid-mode"
 WAYBAR_SIGNAL = 12
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -1498,3 +1499,93 @@ def get_media_status() -> dict[str, Any]:
 def media_action(action: str) -> None:
     if action in ("play-pause", "previous", "next") and shutil.which("playerctl"):
         subprocess.run(["playerctl", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+# ---------------------------------------------------------------------------
+# CAPOT FERMÉ (systemd-logind) & ACTIONS POWER
+# ---------------------------------------------------------------------------
+
+VALID_LID_ACTIONS = ("suspend", "hibernate", "suspend-then-hibernate", "lock", "ignore", "poweroff")
+
+
+def get_lid_policy() -> dict[str, str]:
+    vals = {
+        "battery": "suspend",
+        "ac": "suspend",
+        "docked": "ignore",
+    }
+    key_map = {
+        "HandleLidSwitch": "battery",
+        "HandleLidSwitchExternalPower": "ac",
+        "HandleLidSwitchDocked": "docked",
+    }
+    files = ["/etc/systemd/logind.conf"] + sorted(glob.glob("/etc/systemd/logind.conf.d/*.conf"))
+    for fpath in files:
+        p = Path(fpath)
+        if not p.is_file():
+            continue
+        try:
+            for line in p.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                k = k.strip()
+                v = v.strip()
+                if k in key_map and v in VALID_LID_ACTIONS:
+                    vals[key_map[k]] = v
+        except Exception:
+            pass
+    return vals
+
+
+def set_lid_policy(battery: str, ac: str, docked: str) -> tuple[bool, str]:
+    if battery not in VALID_LID_ACTIONS or ac not in VALID_LID_ACTIONS or docked not in VALID_LID_ACTIONS:
+        return False, "invalid action"
+    if not Path(LID_HELPER).is_file():
+        return False, "helper missing"
+    res = subprocess.run(
+        ["sudo", "-n", LID_HELPER, "set", battery, ac, docked],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if res.returncode != 0 and shutil.which("pkexec"):
+        res = subprocess.run(
+            ["pkexec", LID_HELPER, "set", battery, ac, docked],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    if res.returncode == 0:
+        return True, "ok"
+    return False, "auth failed"
+
+
+def power_action(action: str) -> bool:
+    """Exécute une action d'alimentation : lock, suspend, hibernate, logout, reboot, poweroff."""
+    if action == "lock":
+        if shutil.which("lxqt-leave"):
+            subprocess.Popen(["lxqt-leave", "--lockscreen"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        if shutil.which("swaylock"):
+            subprocess.Popen(["swaylock"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        return subprocess.run(["loginctl", "lock-session"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    if action == "suspend":
+        return subprocess.run(["systemctl", "suspend"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    if action == "hibernate":
+        return subprocess.run(["systemctl", "hibernate"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    if action == "logout":
+        if shutil.which("lxqt-leave"):
+            subprocess.Popen(["lxqt-leave", "--logout"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        sid = os.environ.get("XDG_SESSION_ID", "")
+        if sid:
+            return subprocess.run(["loginctl", "terminate-session", sid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+        return False
+    if action == "reboot":
+        return subprocess.run(["systemctl", "reboot"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    if action == "poweroff":
+        return subprocess.run(["systemctl", "poweroff"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    return False

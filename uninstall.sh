@@ -37,6 +37,11 @@ if [[ "$RESTORE" -eq 1 ]]; then
         sudo rm -f /etc/sudoers.d/dell-battery-mode /usr/local/bin/dell-battery-mode
         echo "✔ dell-battery-mode et règle sudoers supprimés."
     fi
+    if [[ -f /etc/sudoers.d/macos-cc-lid-mode || -f /usr/local/bin/macos-cc-lid-mode || -f /etc/systemd/logind.conf.d/99-macos-cc-lid.conf ]]; then
+        sudo rm -f /etc/sudoers.d/macos-cc-lid-mode /usr/local/bin/macos-cc-lid-mode /etc/systemd/logind.conf.d/99-macos-cc-lid.conf
+        sudo systemctl kill -s HUP systemd-logind 2>/dev/null || true
+        echo "✔ macos-cc-lid-mode, sudoers et drop-in logind supprimés."
+    fi
 fi
 
 echo "✔ Désinstallation terminée."

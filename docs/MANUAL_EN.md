@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.5.0**
+Version **1.6.0**
 
 ---
 
@@ -44,6 +44,8 @@ Version **1.5.0**
 * **Bluetooth Headset Profile Bar** *(shown automatically when a BT audio headset is connected, with a **dropdown selector** when multiple headsets are connected and battery % display)*:
   * **`Hi-Fi (A2DP)`**: high-quality stereo playback (LDAC / AAC / SBC-XQ) while keeping PC mic active.
   * **`Audio + Mic (HFP)`**: call/meeting profile (`mSBC`) switching both output and microphone to the Bluetooth headset.
+* **Lid Close Policy (`systemd-logind`)**: in the **` Auto`** tab, configure lid-close behavior independently for **Battery**, **AC Power**, and **External screen / Docked** (`Suspend`, `Hibernate`, `Suspend → Hibernate`, `Lock`, `Do nothing`, `Power off`). *(Run `./install.sh --with-lid-control` for passwordless switching; `systemd-logind` is reloaded via `SIGHUP` without killing your session.)*
+* **Power Bar**: at the bottom of **` Control`**, quick buttons for **Lock**, **Sleep**, **Hibernate**, **Logout**, **Reboot**, and **Power off** (with confirmation dialog).
 * **CPU Profile**: switches `power-profiles-daemon` (`Power Saver`, `Balanced`, `Performance`).
 * **Dell Battery Charge Modes**:
   * **Eco (`50–80%`)**: stationary desk use, maximum battery longevity.

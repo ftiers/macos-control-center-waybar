@@ -1,6 +1,6 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.6.0-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -24,6 +24,7 @@ Un **méga-plugin Centre de Contrôle style macOS** pour **Waybar** (Wayland : `
 | **Son & Micro (`wpctl`/`pactl`)** | Curseurs **throttlés (55 ms)** Volume (`0–120 %`) et Micro (`0–150 %`) + Mute, sélecteurs de sortie/entrée (déplace les flux actifs). |
 | **Média, DND & Mode Nuit** | **Ne pas déranger** (synchro `dunstctl`/`makoctl`), **Mode Nuit** (`wlsunset`/`gammastep`), et **contrôles MPRIS** (`playerctl`) affichés automatiquement quand un lecteur est actif. |
 | **Multi-écrans (`busctl`/`wlr-randr`)** | Curseur luminosité natif (sans `brightnessctl`), bascule rapide `60/48 Hz`, **sélection résolution + fréquence par écran** (interne `eDP-1` et externes `HDMI`/`DP`). |
+| **Capot fermé & Power** | Comportement `systemd-logind` séparé (**batterie** / **secteur** / **écran externe**) + barre Power rapide (**Verrouiller**, **Veille**, **Hibernation**, **Déconnexion**, **Redémarrer**, **Éteindre** avec confirmation). |
 | **Batterie & Profil CPU** | Télémétrie complète (Watts, Volts, Ampères, Wh/mAh, temps restant, température, santé %, cycles), profils CPU (`power-profiles-daemon`) et script **multi-marques `BAT*`** (**Éco 50–80 %**, **Normal 75–80 %**, **Travel 95–100 %**). |
 | **Surveillance Système** | Capteurs `hwmon` (`CPU`, `NVMe`, `Wi-Fi`, `RAM`, `Châssis`, `Ventilateur RPM`, throttles), disque `/`, Top 5 CPU & Top 5 RAM. |
 | **Automatisation (0 % CPU)** | Daemon `systemd --user` événementiel (`udevadm` + `pactl subscribe`) : applique vos règles au branchement/débranchement secteur **et** à la connexion d’un casque Bluetooth (globales ou par casque). |
