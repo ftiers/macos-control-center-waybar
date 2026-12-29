@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.8.0**
+Version **1.8.1**
 
 ---
 
@@ -29,7 +29,7 @@ Version **1.8.0**
 
 ### Onglet ` Contrôle`
 * **Wi-Fi** : bouton rond bleu ON/OFF + bouton `▾` pour afficher les réseaux détectés (scan ``, icône cadenas ``, **boîte de dialogue mot de passe WPA2/WPA3** pour les nouveaux réseaux, boutons **Déconnecter** et **Oublier**).
-* **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés avec affichage du **% de batterie**.
+* **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés (**% de batterie**), bouton **`+ Nouveau`** pour **scanner et appairer un nouvel équipement**, et bouton **``** pour oublier un appareil.
 * **Actions rapides** :
   * **Ne pas déranger (``)** : met en pause/réactive les notifications du plugin (et `dunstctl`/`makoctl` si présents) avec indicateur violet dans Waybar.
   * **Caféine (``)** : bloque la mise en veille et le verrouillage automatique via `systemd-inhibit` (`idle:sleep`) ; **au clic sur le bouton, choisissez directement la durée (`30 min`, `1h`, `1h30`, `2h`, `3h`, `4h` ou `∞ Infini`)**. Un second clic arrête Caféine. Temps restant affiché dans Waybar.

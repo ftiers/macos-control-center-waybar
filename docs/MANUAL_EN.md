@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.8.0**
+Version **1.8.1**
 
 ---
 
@@ -29,7 +29,7 @@ Version **1.8.0**
 
 ### ` Control`
 * **Wi-Fi**: One-click ON/OFF toggle + expandable nearby networks list with signal strength, scan button, lock icon, **WPA2/WPA3 password dialog** for new networks, plus **Disconnect** and **Forget** buttons.
-* **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list with **live battery %** on connected devices.
+* **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list (**live battery %**), **`+ Pair new`** button to **scan and pair new devices**, and **``** button to forget paired devices.
 * **Quick Toggles**:
   * **Do Not Disturb (``)**: silences/restores plugin notifications (and syncs `dunstctl`/`makoctl` if installed), showing a purple indicator in Waybar.
   * **Caffeine (``)**: prevents idle lock and automatic suspend via `systemd-inhibit` (`idle:sleep`); **clicking the button opens a duration picker (`30 min`, `1h`, `1h30`, `2h`, `3h`, `4h`, or `∞ Infinite`)**. Clicking while active stops it. Remaining time is shown in Waybar.

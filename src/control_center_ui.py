@@ -402,6 +402,7 @@ class AutoHeightStack(QStackedWidget):
 
 class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
+    bt_scan_ready = pyqtSignal(list)
 
     def __init__(self, initial_tab: int = 0) -> None:
         super().__init__()
@@ -417,6 +418,8 @@ class ControlCenterWindow(QWidget):
         self._disp_mode_specs: list[str] = []
         self._active_bt_card: str = ""
         self._bt_cards_list: list[dict[str, Any]] = []
+        self._bt_scanning = False
+        self._bt_new_devices: list[dict[str, str]] = []
         self._throttle_timers: dict[str, QTimer] = {}
         self._throttle_vals: dict[str, int] = {}
         self._bt_per_device_draft: dict[str, str] = dict(
@@ -425,6 +428,7 @@ class ControlCenterWindow(QWidget):
         self._wifi_expanded = False
         self._bt_expanded = False
         self.telemetry_ready.connect(self._apply_telemetry)
+        self.bt_scan_ready.connect(self._on_bt_scan_ready)
 
         self.setWindowTitle(self.t("app_title"))
         self.setWindowFlags(
@@ -2211,31 +2215,110 @@ class ControlCenterWindow(QWidget):
 
     def _populate_bt_list(self, bt: dict[str, Any]) -> None:
         self._clear_layout(self.bt_list_layout)
+        hdr = QHBoxLayout()
+        hdr.setContentsMargins(0, 0, 0, 0)
         lbl = QLabel(self.t("bt_paired"))
         lbl.setProperty("class", "SectionLabel")
-        self.bt_list_layout.addWidget(lbl)
+        hdr.addWidget(lbl)
+        hdr.addStretch()
+
+        if bt["powered"]:
+            btn_add = QPushButton(self.t("bt_scanning") if self._bt_scanning else self.t("bt_add_new"))
+            btn_add.setProperty("class", "IconSmall")
+            btn_add.setEnabled(not self._bt_scanning)
+            btn_add.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn_add.clicked.connect(self._start_bt_scan)
+            hdr.addWidget(btn_add)
+
+        w_hdr = QWidget()
+        w_hdr.setLayout(hdr)
+        self.bt_list_layout.addWidget(w_hdr)
 
         if not bt["powered"]:
             self.bt_list_layout.addWidget(QLabel(self.t("bt_off")))
             return
+
         devs = bt.get("devices", [])
-        if not devs:
+        if not devs and not self._bt_new_devices and not self._bt_scanning:
             self.bt_list_layout.addWidget(QLabel(self.t("bt_none")))
-            return
-        for dev in devs[:5]:
-            prefix = "● " if dev["connected"] else "○ "
-            state_txt = self.t("connected") if dev["connected"] else self.t("connect")
-            bat_txt = f" • {dev['battery']}%" if dev.get("battery") is not None else ""
-            b = QPushButton(f"{prefix}{dev['name']}{bat_txt}  —  {state_txt}")
-            b.setProperty("class", "ListItem")
-            b.setProperty("connected", "true" if dev["connected"] else "false")
-            b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(
-                lambda _=False, m=dev["mac"], c=dev["connected"]: self._run_bg(
-                    lambda: tm.toggle_bluetooth_device(m, c), 900
+        else:
+            for dev in devs[:5]:
+                row_w = QWidget()
+                row_l = QHBoxLayout(row_w)
+                row_l.setContentsMargins(0, 0, 0, 0)
+                row_l.setSpacing(4)
+                prefix = "● " if dev["connected"] else "○ "
+                state_txt = self.t("connected") if dev["connected"] else self.t("connect")
+                bat_txt = f" • {dev['battery']}%" if dev.get("battery") is not None else ""
+                b = QPushButton(f"{prefix}{dev['name']}{bat_txt}  —  {state_txt}")
+                b.setProperty("class", "ListItem")
+                b.setProperty("connected", "true" if dev["connected"] else "false")
+                b.setCursor(Qt.CursorShape.PointingHandCursor)
+                b.clicked.connect(
+                    lambda _=False, m=dev["mac"], c=dev["connected"]: self._run_bg(
+                        lambda: tm.toggle_bluetooth_device(m, c), 900
+                    )
                 )
-            )
-            self.bt_list_layout.addWidget(b)
+                row_l.addWidget(b, 1)
+
+                b_fgt = QPushButton("")
+                b_fgt.setProperty("class", "IconSmall")
+                b_fgt.setToolTip(self.t("bt_forget"))
+                b_fgt.setCursor(Qt.CursorShape.PointingHandCursor)
+                b_fgt.clicked.connect(lambda _=False, m=dev["mac"]: self._run_bg(lambda: tm.remove_bt_device(m), 700))
+                row_l.addWidget(b_fgt)
+                self.bt_list_layout.addWidget(row_w)
+
+        # Nouveaux appareils découverts (scan)
+        if self._bt_new_devices:
+            for nd in self._bt_new_devices[:5]:
+                row_w = QWidget()
+                row_l = QHBoxLayout(row_w)
+                row_l.setContentsMargins(0, 0, 0, 0)
+                row_l.setSpacing(4)
+                lb = QLabel(f"  + {nd['name']}")
+                lb.setProperty("class", "Subtle")
+                bp = QPushButton(self.t("bt_pair"))
+                bp.setProperty("class", "IconSmall")
+                bp.setCursor(Qt.CursorShape.PointingHandCursor)
+                bp.clicked.connect(lambda _=False, m=nd["mac"], n=nd["name"]: self._pair_new_bt(m, n))
+                row_l.addWidget(lb, 1)
+                row_l.addWidget(bp)
+                self.bt_list_layout.addWidget(row_w)
+
+        self._fit_height()
+
+    def _start_bt_scan(self) -> None:
+        if self._bt_scanning:
+            return
+        self._bt_scanning = True
+        self._bt_new_devices = []
+        self.trigger_refresh()
+
+        def worker() -> None:
+            found = tm.scan_new_bt_devices(timeout_s=5)
+            if not self._closing:
+                self.bt_scan_ready.emit(found)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_bt_scan_ready(self, found: list) -> None:
+        self._bt_scanning = False
+        self._bt_new_devices = found
+        if not found:
+            tm.send_notification(self.t("bluetooth"), self.t("bt_no_new"), icon="", sync_id="9923")
+        self.trigger_refresh()
+
+    def _pair_new_bt(self, mac: str, name: str) -> None:
+        def do_pair() -> None:
+            ok, err = tm.pair_and_connect_bt_device(mac)
+            if ok:
+                tm.send_notification(self.t("bluetooth"), f"{name} — {self.t('bt_pair_ok')}", icon="", sync_id="9924")
+            else:
+                tm.send_notification(self.t("bluetooth"), f"{name}: {self.t('bt_pair_fail')} ({err[:80]})", icon="", sync_id="9924")
+
+        self._bt_new_devices = [d for d in self._bt_new_devices if d["mac"] != mac]
+        self._run_bg(do_pair, 1200)
 
     # ------------------------------------------------------------------
     # ACTIONS CONTRÔLE

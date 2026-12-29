@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.8.0"
-APP_BUILD = "2026.12.29-r16"
+APP_VERSION = "1.8.1"
+APP_BUILD = "2026.12.29-r17"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -1326,6 +1326,60 @@ def set_bluetooth_powered(enable: bool) -> None:
 def toggle_bluetooth_device(mac: str, currently_connected: bool) -> bool:
     action = "disconnect" if currently_connected else "connect"
     res = subprocess.run(["bluetoothctl", action, mac], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
+    _cache_clear("bt_summary")
+    refresh_waybar()
+    return res.returncode == 0
+
+
+def scan_new_bt_devices(timeout_s: int = 5) -> list[dict[str, str]]:
+    """Scanne les nouveaux appareils Bluetooth non appairés pendant timeout_s secondes."""
+    if not shutil.which("bluetoothctl"):
+        return []
+    paired_out = run_cmd(["bluetoothctl", "devices", "Paired"], timeout=2.0)
+    paired_macs: set[str] = set()
+    for line in paired_out.splitlines():
+        m = re.match(r"Device\s+([0-9A-Fa-f:]{17})\s+", line.strip())
+        if m:
+            paired_macs.add(m.group(1).upper())
+
+    # Lance un scan borné (timeout géré par bluetoothctl)
+    run_cmd(["bluetoothctl", "--timeout", str(max(2, int(timeout_s))), "scan", "on"], timeout=timeout_s + 4)
+
+    all_out = run_cmd(["bluetoothctl", "devices"], timeout=2.0)
+    found: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for line in all_out.splitlines():
+        m = re.match(r"Device\s+([0-9A-Fa-f:]{17})\s+(.+)", line.strip())
+        if not m:
+            continue
+        mac, name = m.group(1).upper(), m.group(2).strip()
+        if mac in paired_macs or mac in seen:
+            continue
+        # Ignore les adresses MAC brutes sans nom lisible (ex. "AA-BB-CC-DD-EE-FF")
+        if re.fullmatch(r"[0-9A-Fa-f]{2}([-:][0-9A-Fa-f]{2}){5}", name):
+            continue
+        seen.add(mac)
+        found.append({"mac": mac, "name": name})
+    found.sort(key=lambda d: d["name"].lower())
+    return found[:12]
+
+
+def pair_and_connect_bt_device(mac: str) -> tuple[bool, str]:
+    """Appaire, approuve (trust) et connecte un nouvel appareil Bluetooth."""
+    if not shutil.which("bluetoothctl"):
+        return False, "bluetoothctl missing"
+    p = subprocess.run(["bluetoothctl", "pair", mac], text=True, capture_output=True, timeout=18, check=False)
+    subprocess.run(["bluetoothctl", "trust", mac], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6, check=False)
+    c = subprocess.run(["bluetoothctl", "connect", mac], text=True, capture_output=True, timeout=15, check=False)
+    _cache_clear("bt_summary")
+    refresh_waybar()
+    ok = (p.returncode == 0 or "already exists" in (p.stdout + p.stderr).lower()) and c.returncode == 0
+    return ok, (c.stderr or c.stdout or p.stderr or p.stdout).strip()
+
+
+def remove_bt_device(mac: str) -> bool:
+    """Supprime (oublie) un appareil Bluetooth appairé."""
+    res = subprocess.run(["bluetoothctl", "remove", mac], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=6, check=False)
     _cache_clear("bt_summary")
     refresh_waybar()
     return res.returncode == 0
