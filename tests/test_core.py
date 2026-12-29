@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Tests unitaires core (stdlib unittest, zéro dépendance externe)."""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SRC_DIR = Path(__file__).resolve().parent.parent / "src"
+sys.path.insert(0, str(SRC_DIR))
+
+import i18n  # noqa: E402
+import telemetry as tm  # noqa: E402
+
+
+class TestI18n(unittest.TestCase):
+    def test_parity_all_languages(self) -> None:
+        base = set(i18n.STRINGS["fr"].keys())
+        self.assertGreaterEqual(len(base), 200)
+        for code in ("en", "es", "de", "it"):
+            keys = set(i18n.STRINGS[code].keys())
+            self.assertEqual(base, keys, f"Key mismatch for {code}")
+
+
+class TestDynamicIcons(unittest.TestCase):
+    def test_brightness_icons(self) -> None:
+        self.assertEqual(tm.brightness_icon_and_color(10)[0], "")
+        self.assertEqual(tm.brightness_icon_and_color(35)[0], "")
+        self.assertEqual(tm.brightness_icon_and_color(65), ("", "#f5f5f7"))
+        self.assertEqual(tm.brightness_icon_and_color(95), ("", "#ffd60a"))
+
+    def test_volume_icons(self) -> None:
+        self.assertEqual(tm.volume_icon_and_color(50, True)[0], "")
+        self.assertEqual(tm.volume_icon_and_color(0, False)[0], "")
+        self.assertEqual(tm.volume_icon_and_color(30, False)[0], "")
+        self.assertEqual(tm.volume_icon_and_color(65, False), ("", "#f5f5f7"))
+        self.assertEqual(tm.volume_icon_and_color(90, False), ("", "#64d2ff"))
+        self.assertEqual(tm.volume_icon_and_color(120, False), ("", "#ff9f0a"))
+
+
+class TestDisplayParsing(unittest.TestCase):
+    SAMPLE_WLR = """HDMI-A-1 "Dell Inc. DELL P2219H ABC123 (HDMI-A-1)"
+  Enabled: yes
+  Modes:
+    1920x1080 px, 60.000000 Hz (preferred, current)
+    1920x1080 px, 60.000000 Hz
+    1920x1080 px, 50.000000 Hz
+eDP-1 "AU Optronics 0xFCB2 (eDP-1)"
+  Enabled: yes
+  Modes:
+    1920x1200 px, 60.026001 Hz (preferred, current)
+    1920x1200 px, 48.021000 Hz
+"""
+
+    def test_parse_displays_and_dedup(self) -> None:
+        with mock.patch.object(tm, "run_cmd", return_value=self.SAMPLE_WLR):
+            info = tm.get_display_info(lang="fr")
+        self.assertEqual(info["edp_hz"], "60")
+        self.assertEqual(len(info["outputs"]), 2)
+        hdmi = info["outputs"][0]
+        edp = info["outputs"][1]
+        self.assertEqual(hdmi["name"], "HDMI-A-1")
+        self.assertEqual(len(hdmi["modes"]), 2)
+        self.assertEqual(edp["name"], "eDP-1")
+        self.assertEqual(len(edp["modes"]), 2)
+
+
+class TestBluetoothCardParsing(unittest.TestCase):
+    def test_detect_a2dp_and_hfp_profiles(self) -> None:
+        sample_cards = [
+            {
+                "name": "bluez_card.AA_BB_CC_DD_EE_FF",
+                "active_profile": "headset-head-unit-msbc",
+                "properties": {
+                    "device.description": "Test Buds",
+                    "device.string": "AA:BB:CC:DD:EE:FF",
+                },
+                "profiles": {
+                    "off": {"available": True},
+                    "a2dp-sink-aac": {"available": True},
+                    "headset-head-unit-msbc": {"available": True},
+                },
+            }
+        ]
+        with mock.patch.object(tm, "_pactl_json", return_value=sample_cards):
+            cards = tm.get_bt_audio_cards()
+        self.assertEqual(len(cards), 1)
+        self.assertEqual(cards[0]["mode"], "hfp")
+        self.assertEqual(cards[0]["best_a2dp"], "a2dp-sink-aac")
+        self.assertEqual(cards[0]["best_hfp"], "headset-head-unit-msbc")
+
+
+class TestPomodoro(unittest.TestCase):
+    def test_pomodoro_full_cycle(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            pfile = Path(td) / "pomo.json"
+            with mock.patch.object(tm, "POMO_STATE_FILE", pfile), mock.patch.object(tm, "refresh_waybar"):
+                st = tm.pomodoro_action("toggle")
+                self.assertTrue(st["running"])
+                self.assertEqual(st["phase"], "focus")
+
+                st = tm.pomodoro_action("skip")
+                self.assertEqual(st["phase"], "break")
+                self.assertEqual(st["completed"], 1)
+
+                # Complète jusqu'à 4 focus -> pause longue
+                for _ in range(3):
+                    tm.pomodoro_action("skip")  # back to focus
+                    st = tm.pomodoro_action("skip")  # to break/long
+                self.assertEqual(st["completed"], 4)
+                self.assertEqual(st["phase"], "long")
+
+                st = tm.pomodoro_action("reset")
+                self.assertFalse(st["running"])
+
+
+class TestSnapshotCache(unittest.TestCase):
+    def test_read_snapshot_fresh_and_stale(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            sf = Path(td) / "snap.json"
+            with mock.patch.object(tm, "STATE_SNAPSHOT_FILE", sf):
+                sf.write_text(json.dumps({"ts": time.time(), "power_profile": "balanced"}), encoding="utf-8")
+                self.assertEqual(tm.read_snapshot(max_age_s=5.0)["power_profile"], "balanced")
+                sf.write_text(json.dumps({"ts": time.time() - 30.0, "power_profile": "balanced"}), encoding="utf-8")
+                self.assertIsNone(tm.read_snapshot(max_age_s=5.0))
+
+
+if __name__ == "__main__":
+    unittest.main()

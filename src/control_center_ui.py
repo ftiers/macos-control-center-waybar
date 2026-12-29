@@ -404,8 +404,10 @@ class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
     bt_scan_ready = pyqtSignal(list)
 
-    def __init__(self, initial_tab: int = 0) -> None:
+    def __init__(self, initial_tab: int = 0, resident: bool = False) -> None:
         super().__init__()
+        self._resident = resident
+        self._force_quit = False
         self.cfg = tm.load_config()
         self.lang = tm.get_active_lang(self.cfg)
         self._busy_refresh = False
@@ -1750,9 +1752,30 @@ class ControlCenterWindow(QWidget):
             self.trigger_refresh(detailed=True)
 
     def closeEvent(self, event) -> None:
+        if self._resident and not self._force_quit:
+            # Mode résident : masque simplement la fenêtre pour une réouverture instantanée (< 10 ms)
+            self.timer.stop()
+            self.hide()
+            event.ignore()
+            return
         self._closing = True
         self.timer.stop()
         super().closeEvent(event)
+
+    def present_tab(self, tab_idx: int) -> None:
+        self.switch_tab(tab_idx)
+        self.timer.start()
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        self.trigger_refresh(detailed=(tab_idx == 1))
+
+    def toggle_visible(self) -> None:
+        if self.isVisible():
+            self.hide()
+            self.timer.stop()
+        else:
+            self.present_tab(0)
 
     def keyPressEvent(self, event: QKeyEvent | None) -> None:
         if event and event.key() == Qt.Key.Key_Escape:
@@ -2620,15 +2643,14 @@ class ControlCenterWindow(QWidget):
         )
 
 
-def toggle_existing_instance(open_settings: bool = False) -> bool:
+def _signal_existing_instance(open_settings: bool = False) -> bool:
+    """Envoie SIGUSR1 (toggle) ou SIGUSR2 (settings) à l'instance résidente si elle tourne."""
     if PID_FILE.is_file():
         try:
             pid = int(PID_FILE.read_text(encoding="utf-8").strip())
             os.kill(pid, 0)
-            os.kill(pid, signal.SIGTERM)
-            PID_FILE.unlink(missing_ok=True)
-            if not open_settings:
-                return True
+            os.kill(pid, signal.SIGUSR2 if open_settings else signal.SIGUSR1)
+            return True
         except Exception:
             PID_FILE.unlink(missing_ok=True)
     return False
@@ -2638,11 +2660,10 @@ def main() -> None:
     args = sys.argv[1:]
     open_settings = "--settings" in args
     toggle = "--toggle" in args
+    resident = "--daemon" in args
 
-    if toggle and toggle_existing_instance(open_settings=False):
+    if (toggle or open_settings) and _signal_existing_instance(open_settings=open_settings):
         return
-    if open_settings:
-        toggle_existing_instance(open_settings=True)
 
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
@@ -2650,12 +2671,23 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("macos-control-center")
     app.setDesktopFileName("macos-control-center")
+    if resident:
+        app.setQuitOnLastWindowClosed(False)
 
-    signal.signal(signal.SIGTERM, lambda *_: app.quit())
-    signal.signal(signal.SIGINT, lambda *_: app.quit())
+    win = ControlCenterWindow(initial_tab=3 if open_settings else 0, resident=resident)
 
-    win = ControlCenterWindow(initial_tab=3 if open_settings else 0)
-    win.show()
+    def _quit_app(*_a) -> None:
+        win._force_quit = True
+        win.close()
+        app.quit()
+
+    signal.signal(signal.SIGTERM, _quit_app)
+    signal.signal(signal.SIGINT, _quit_app)
+    signal.signal(signal.SIGUSR1, lambda *_: QTimer.singleShot(0, win.toggle_visible))
+    signal.signal(signal.SIGUSR2, lambda *_: QTimer.singleShot(0, lambda: win.present_tab(3)))
+
+    if not resident:
+        win.show()
 
     try:
         rc = app.exec()

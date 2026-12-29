@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.8.1"
-APP_BUILD = "2026.12.29-r17"
+APP_VERSION = "1.8.2"
+APP_BUILD = "2026.12.29-r18"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -225,8 +225,13 @@ def read_int(path: str | Path, default: int = 0) -> int:
 
 
 def refresh_waybar(reload_config: bool = False) -> None:
-    sig = "-SIGUSR2" if reload_config else f"-RTMIN+{WAYBAR_SIGNAL}"
-    subprocess.run(["pkill", sig, "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if reload_config:
+        subprocess.run(["pkill", "-SIGUSR2", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return
+    # Réveille instantanément le processus macos-cc-waybar stream (0 fork)
+    subprocess.run(["pkill", "-SIGUSR1", "-f", "waybar_module.py stream"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["pkill", "-SIGUSR1", "-f", "macos-cc-waybar stream"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["pkill", f"-RTMIN+{WAYBAR_SIGNAL}", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
 def has_system_notification_daemon() -> bool:
@@ -1453,9 +1458,9 @@ def apply_waybar_mode(unified: bool, interval: int = 3) -> bool:
 
         local_bin = Path.home() / ".local" / "bin"
         data["custom/control-center"] = {
-            "exec": f"{local_bin / 'macos-cc-waybar'} status",
+            "exec": f"{local_bin / 'macos-cc-waybar'} stream",
             "return-type": "json",
-            "interval": max(2, int(interval)),
+            "restart-interval": 2,
             "signal": WAYBAR_SIGNAL,
             "tooltip": True,
             "on-click": f"{local_bin / 'macos-control-center'} --toggle",

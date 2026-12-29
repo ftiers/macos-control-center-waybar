@@ -5,9 +5,9 @@
     "custom/power"
   ],
   "custom/control-center": {
-    "exec": "~/.local/bin/macos-cc-waybar status",
+    "exec": "~/.local/bin/macos-cc-waybar stream",
     "return-type": "json",
-    "interval": 3,
+    "restart-interval": 2,
     "signal": 12,
     "tooltip": true,
     "on-click": "~/.local/bin/macos-control-center --toggle",

@@ -233,9 +233,44 @@ def handle_scroll(direction: int) -> None:
         tm.adjust_volume(direction * 5)
 
 
+def run_stream() -> None:
+    """Mode flux continu (0 fork Python par refresh) pour Waybar."""
+    import signal
+    import threading
+
+    wakeup = threading.Event()
+    stopping = threading.Event()
+
+    def _wake(_sig=None, _frame=None) -> None:
+        wakeup.set()
+
+    def _stop(_sig=None, _frame=None) -> None:
+        stopping.set()
+        wakeup.set()
+
+    signal.signal(signal.SIGUSR1, _wake)
+    signal.signal(signal.SIGTERM, _stop)
+    signal.signal(signal.SIGINT, _stop)
+
+    while not stopping.is_set():
+        try:
+            emit_status()
+            sys.stdout.flush()
+        except BrokenPipeError:
+            break
+        except Exception:
+            pass
+        cfg = tm.load_config()
+        interval = max(1, int(cfg.get("refresh_interval", 3)))
+        wakeup.wait(timeout=interval)
+        wakeup.clear()
+
+
 def main() -> None:
     cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
-    if cmd == "status":
+    if cmd == "stream":
+        run_stream()
+    elif cmd == "status":
         emit_status()
     elif cmd == "scroll-up":
         handle_scroll(+1)
