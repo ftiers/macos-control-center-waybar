@@ -217,6 +217,12 @@ QPushButton.ModePill[state="travel"] {
     color: #ff9f0a;
 }
 
+QPushButton.ModePill:disabled {
+    background-color: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.04);
+    color: rgba(235, 235, 245, 0.34);
+}
+
 QPushButton.ListItem {
     background: transparent;
     color: #f5f5f7;
@@ -723,7 +729,11 @@ class ControlCenterWindow(QWidget):
         self.btn_night = QPushButton(f"  {self.t('night_light')}")
         self.btn_night.setProperty("class", "ModePill")
         self.btn_night.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_night.setToolTip(self.t("tip_night"))
+        night_init = tm.get_night_light_status()
+        self.btn_night.setEnabled(bool(night_init.get("available")))
+        self.btn_night.setToolTip(self.t("tip_night") if night_init.get("available") else self.t("night_missing"))
+        if not night_init.get("available"):
+            self.btn_night.setCursor(Qt.CursorShape.ForbiddenCursor)
         self.btn_night.clicked.connect(self._on_toggle_night_light)
         quick_row.addWidget(self.btn_night, 1)
 
@@ -1959,10 +1969,12 @@ class ControlCenterWindow(QWidget):
         night = d.get("night", {})
         if night.get("available"):
             self.btn_night.setEnabled(True)
+            self.btn_night.setCursor(Qt.CursorShape.PointingHandCursor)
             self.btn_night.setToolTip(self.t("tip_night"))
             self._set_prop(self.btn_night, "state", "travel" if night.get("active") else "")
         else:
             self.btn_night.setEnabled(False)
+            self.btn_night.setCursor(Qt.CursorShape.ForbiddenCursor)
             self.btn_night.setToolTip(self.t("night_missing"))
             self._set_prop(self.btn_night, "state", "")
 
