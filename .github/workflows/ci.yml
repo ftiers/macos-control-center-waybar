@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyQt6 & system libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3
+          pip install PyQt6
+
+      - name: Validate shell scripts
+        run: bash -n install.sh uninstall.sh scripts/dell-battery-mode
+
+      - name: Compile Python sources
+        run: python -m py_compile src/*.py
+
+      - name: Verify i18n key parity (5 languages)
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, "src")
+          import i18n
+          base = set(i18n.STRINGS["fr"].keys())
+          for code in ("en", "es", "de", "it"):
+              missing = base - set(i18n.STRINGS[code].keys())
+              extra = set(i18n.STRINGS[code].keys()) - base
+              assert not missing and not extra, f"{code}: missing={missing} extra={extra}"
+          print(f"OK: {len(base)} keys x 5 languages")
+          PY
+
+      - name: Headless UI & Toast smoke test (5 languages x 5 tabs)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, "src")
+          from PyQt6.QtWidgets import QApplication
+          import control_center_ui as ui, notifier
+
+          app = QApplication([])
+          t = notifier.ToastNotification("CI", "Toast OK", icon="", timeout_ms=1200, slot=0)
+          t.close()
+
+          for code, loc in [("fr", "fr_FR.UTF-8"), ("en", "en_US.UTF-8"), ("es", "es_ES.UTF-8"), ("de", "de_DE.UTF-8"), ("it", "it_IT.UTF-8")]:
+              os.environ["LC_ALL"] = loc
+              w = ui.ControlCenterWindow(initial_tab=0)
+              assert w.lang == code
+              for i in range(5):
+                  w.switch_tab(i)
+                  app.processEvents()
+              w.close()
+              app.processEvents()
+          print("UI_SMOKE_ALL_5_LANGS_OK")
+          PY

@@ -1,6 +1,7 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](#)
+[![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](#)
 [![PyQt6](https://img.shields.io/badge/UI-PyQt6-41CD52.svg)](#)
@@ -16,15 +17,16 @@ Un **méga-plugin Centre de Contrôle style macOS** pour **Waybar** (Wayland : `
 
 | Catégorie | Fonctionnalités |
 |---|---|
-| **Barre Waybar unifiée** | Remplace `backlight`, `pulseaudio`, `cpu`, `power-profiles-daemon` et `battery` par un seul bloc coloré (mode complet ou **compact icônes seules**), avec icônes dynamiques de niveau et infobulle détaillée. |
-| **Wi-Fi (`nmcli`)** | Bouton ON/OFF, SSID & force du signal, liste dépliable des réseaux avec connexion en 1 clic et scan. |
-| **Bluetooth & Audio BT** | ON/OFF, connexion/déconnexion des appareils appairés, **bascule rapide `Hi-Fi (A2DP)` ↔ `Son + Micro (HFP)`** pour casques/écouteurs. |
-| **Son & Micro (`wpctl`/`pactl`)** | Curseur Volume (`0–120 %`) + Mute, **curseur Micro (`0–150 %`)** + Mute, sélecteurs de sortie audio et d’entrée micro (déplace automatiquement les flux actifs). |
+| **Barre Waybar unifiée** | Collecte **parallélisée** (`ThreadPoolExecutor`), remplace `backlight`, `pulseaudio`, `cpu`, `power-profiles-daemon` et `battery` par un seul bloc coloré (mode complet ou **compact icônes seules**), indicateur **Ne pas déranger**, icônes dynamiques et infobulle détaillée. |
+| **Wi-Fi (`nmcli`)** | Bouton ON/OFF, SSID & signal, liste dépliable avec **saisie de mot de passe WPA2/WPA3**, boutons **Déconnecter** / **Oublier** et scan. |
+| **Bluetooth & Audio BT** | ON/OFF, **% de batterie des appareils BT**, **sélecteur multi-casques** et bascule rapide `Hi-Fi (A2DP)` ↔ `Son + Micro (HFP)`. |
+| **Son & Micro (`wpctl`/`pactl`)** | Curseurs **throttlés (55 ms)** Volume (`0–120 %`) et Micro (`0–150 %`) + Mute, sélecteurs de sortie/entrée (déplace les flux actifs). |
+| **Média, DND & Mode Nuit** | **Ne pas déranger** (synchro `dunstctl`/`makoctl`), **Mode Nuit** (`wlsunset`/`gammastep`), et **contrôles MPRIS** (`playerctl`) affichés automatiquement quand un lecteur est actif. |
 | **Multi-écrans (`busctl`/`wlr-randr`)** | Curseur luminosité natif (sans `brightnessctl`), bascule rapide `60/48 Hz`, **sélection résolution + fréquence par écran** (interne `eDP-1` et externes `HDMI`/`DP`). |
-| **Batterie & Profil CPU** | Télémétrie complète (Watts, Volts, Ampères, Wh/mAh, temps restant, température, santé %, cycles), profils CPU (`power-profiles-daemon`) et modes batterie Dell (**Éco 50–80 %**, **Normal 75–80 %**, **Travel 95–100 %**). |
+| **Batterie & Profil CPU** | Télémétrie complète (Watts, Volts, Ampères, Wh/mAh, temps restant, température, santé %, cycles), profils CPU (`power-profiles-daemon`) et script **multi-marques `BAT*`** (**Éco 50–80 %**, **Normal 75–80 %**, **Travel 95–100 %**). |
 | **Surveillance Système** | Capteurs `hwmon` (`CPU`, `NVMe`, `Wi-Fi`, `RAM`, `Châssis`, `Ventilateur RPM`, throttles), disque `/`, Top 5 CPU & Top 5 RAM. |
 | **Automatisation (0 % CPU)** | Daemon `systemd --user` événementiel (`udevadm` + `pactl subscribe`) : applique vos règles au branchement/débranchement secteur **et** à la connexion d’un casque Bluetooth (globales ou par casque). |
-| **Notifications autonomes** | Utilise le daemon système s’il existe, ou génère ses propres **toasts macOS PyQt6** si aucun daemon `org.freedesktop.Notifications` n’est installé. |
+| **Notifications autonomes** | Utilise le daemon système s’il existe, ou génère jusqu'à **4 toasts macOS PyQt6 empilables** si aucun daemon `org.freedesktop.Notifications` n’est installé. |
 | **Interface sans scrollbar & 5 langues** | 5 onglets compacts (`Contrôle`, `Système`, `Auto`, `Config`, `Aide`), détection automatique de la locale OS (**FR, EN, ES, DE, IT**). |
 
 ---
@@ -62,12 +64,12 @@ cd macos-control-center-waybar
 chmod +x install.sh uninstall.sh
 ```
 
-### Option 1 — Installation complète (recommandée pour Waybar + labwc)
+### Option 1 — Installation complète (Waybar + labwc auto-calculé + raccourci `Super+C`)
 ```bash
-./install.sh --configure-waybar --configure-labwc
+./install.sh --configure-waybar --configure-labwc --add-keybind
 ```
 
-### Option 2 — Avec gestion des seuils de charge batterie Dell (sans mot de passe)
+### Option 2 — Avec gestion des seuils de charge batterie (multi-marques, sans mot de passe)
 ```bash
 ./install.sh --all
 ```
@@ -156,7 +158,11 @@ Vous pouvez également forcer une langue dans **Onglet `⚙ Config` → `Langue`
 ## 🧹 Désinstallation
 
 ```bash
+# Désinstallation simple (garde vos configs)
 ./uninstall.sh
+
+# Désinstallation + restauration des sauvegardes Waybar/labwc et suppression du helper batterie
+./uninstall.sh --restore
 ```
 
 ---

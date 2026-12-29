@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.4.0"
-APP_BUILD = "2026.12.29-r5"
+APP_VERSION = "1.5.0"
+APP_BUILD = "2026.12.29-r6"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -1064,6 +1064,16 @@ def apply_bt_audio_automation(card_name: str | None = None, cfg: dict[str, Any] 
 # WI-FI (nmcli)
 # ---------------------------------------------------------------------------
 
+def get_saved_wifi_ssids() -> set[str]:
+    out = run_cmd(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"], timeout=1.5)
+    saved: set[str] = set()
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) >= 2 and "wireless" in parts[1].lower():
+            saved.add(parts[0].strip())
+    return saved
+
+
 def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict[str, Any]:
     radio = run_cmd(["nmcli", "radio", "wifi"], timeout=1.5).strip().lower()
     enabled = radio == "enabled"
@@ -1072,6 +1082,7 @@ def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict
     networks: list[dict[str, Any]] = []
 
     if enabled:
+        saved = get_saved_wifi_ssids() if include_networks else set()
         args = ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list"]
         if not rescan:
             args += ["--rescan", "no"]
@@ -1084,7 +1095,7 @@ def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict
             active = parts[0] in ("yes", "oui")
             net_ssid = parts[1].strip()
             sig = int(parts[2]) if parts[2].isdigit() else 0
-            sec = parts[3]
+            sec = parts[3].strip()
             if not net_ssid:
                 continue
             if active:
@@ -1092,7 +1103,14 @@ def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict
                 signal = sig
             if include_networks and net_ssid not in seen:
                 seen.add(net_ssid)
-                networks.append({"ssid": net_ssid, "signal": sig, "active": active, "security": sec})
+                networks.append({
+                    "ssid": net_ssid,
+                    "signal": sig,
+                    "active": active,
+                    "security": sec,
+                    "saved": net_ssid in saved,
+                    "secured": bool(sec) and sec != "--",
+                })
         networks.sort(key=lambda x: (not x["active"], -x["signal"]))
 
     return {
@@ -1109,30 +1127,64 @@ def set_wifi_enabled(enable: bool) -> None:
     refresh_waybar()
 
 
-def connect_wifi_ssid(ssid: str) -> tuple[bool, str]:
-    res = subprocess.run(["nmcli", "dev", "wifi", "connect", ssid], text=True, capture_output=True, timeout=12, check=False)
+def connect_wifi_ssid(ssid: str, password: str | None = None) -> tuple[bool, str]:
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    if password:
+        cmd += ["password", password]
+    res = subprocess.run(cmd, text=True, capture_output=True, timeout=15, check=False)
     refresh_waybar()
     return (res.returncode == 0, (res.stdout + res.stderr).strip())
+
+
+def disconnect_wifi() -> bool:
+    dev = ""
+    out = run_cmd(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "dev", "status"], timeout=1.5)
+    for line in out.splitlines():
+        parts = line.split(":")
+        if len(parts) >= 3 and parts[1] == "wifi" and parts[2] == "connected":
+            dev = parts[0]
+            break
+    if not dev:
+        return False
+    res = subprocess.run(["nmcli", "dev", "disconnect", dev], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    refresh_waybar()
+    return res.returncode == 0
+
+
+def forget_wifi_ssid(ssid: str) -> bool:
+    res = subprocess.run(["nmcli", "connection", "delete", ssid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    refresh_waybar()
+    return res.returncode == 0
 
 
 # ---------------------------------------------------------------------------
 # BLUETOOTH (bluetoothctl)
 # ---------------------------------------------------------------------------
 
+def get_bt_device_battery(mac: str) -> int | None:
+    info = run_cmd(["bluetoothctl", "info", mac], timeout=1.2)
+    m = re.search(r"Battery Percentage:.*\((\d+)\)", info)
+    return int(m.group(1)) if m else None
+
+
 def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
     show = run_cmd(["bluetoothctl", "show"], timeout=1.5)
     powered = "Powered: yes" in show
-    connected_devices: list[dict[str, str]] = []
+    connected_devices: list[dict[str, Any]] = []
     paired_devices: list[dict[str, Any]] = []
 
     if powered:
         conn_out = run_cmd(["bluetoothctl", "devices", "Connected"], timeout=1.5)
         conn_macs: set[str] = set()
+        bat_cache: dict[str, int | None] = {}
         for line in conn_out.splitlines():
             m = re.match(r"Device\s+([0-9A-F:]+)\s+(.+)", line.strip())
             if m:
-                conn_macs.add(m.group(1))
-                connected_devices.append({"mac": m.group(1), "name": m.group(2)})
+                mac, name = m.group(1), m.group(2)
+                conn_macs.add(mac)
+                bat = get_bt_device_battery(mac)
+                bat_cache[mac] = bat
+                connected_devices.append({"mac": mac, "name": name, "battery": bat})
 
         if include_devices:
             paired_out = run_cmd(["bluetoothctl", "devices", "Paired"], timeout=1.5)
@@ -1140,11 +1192,14 @@ def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
             for line in paired_out.splitlines():
                 m = re.match(r"Device\s+([0-9A-F:]+)\s+(.+)", line.strip())
                 if m and m.group(1) not in seen_macs:
-                    seen_macs.add(m.group(1))
+                    mac, name = m.group(1), m.group(2)
+                    seen_macs.add(mac)
+                    is_conn = mac in conn_macs
                     paired_devices.append({
-                        "mac": m.group(1),
-                        "name": m.group(2),
-                        "connected": m.group(1) in conn_macs,
+                        "mac": mac,
+                        "name": name,
+                        "connected": is_conn,
+                        "battery": bat_cache.get(mac) if is_conn else None,
                     })
             paired_devices.sort(key=lambda d: (not d["connected"], d["name"].lower()))
 
@@ -1152,6 +1207,7 @@ def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
         "powered": powered,
         "connected": len(connected_devices) > 0,
         "connected_names": [d["name"] for d in connected_devices],
+        "connected_devices": connected_devices,
         "devices": paired_devices,
     }
 
@@ -1369,3 +1425,76 @@ def get_runtime_meta(lang: str | None = None) -> dict[str, str]:
         "config_file": str(CONFIG_FILE),
         "lang": lang,
     }
+
+
+# ---------------------------------------------------------------------------
+# NE PAS DÉRANGER (DND), MODE NUIT & MÉDIA (MPRIS)
+# ---------------------------------------------------------------------------
+
+def is_dnd_enabled(cfg: dict[str, Any] | None = None) -> bool:
+    if cfg is None:
+        cfg = load_config()
+    return str(cfg.get("notifications_mode", "auto")) == "off"
+
+
+def toggle_dnd() -> bool:
+    cfg = load_config()
+    if str(cfg.get("notifications_mode", "auto")) == "off":
+        prev = str(cfg.get("prev_notifications_mode", "auto"))
+        if prev == "off":
+            prev = "auto"
+        cfg["notifications_mode"] = prev
+        enabled = False
+    else:
+        cfg["prev_notifications_mode"] = str(cfg.get("notifications_mode", "auto"))
+        cfg["notifications_mode"] = "off"
+        enabled = True
+    save_config(cfg)
+
+    # Synchronise dunst / mako s'ils sont installés
+    if shutil.which("dunstctl"):
+        subprocess.run(["dunstctl", "set-paused", "true" if enabled else "false"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    elif shutil.which("makoctl"):
+        subprocess.run(["makoctl", "mode", "-a" if enabled else "-r", "do-not-disturb"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+    refresh_waybar()
+    return enabled
+
+
+def get_night_light_status() -> dict[str, Any]:
+    tool = "wlsunset" if shutil.which("wlsunset") else ("gammastep" if shutil.which("gammastep") else "")
+    if not tool:
+        return {"available": False, "active": False, "tool": ""}
+    active = subprocess.run(["pgrep", "-x", tool], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
+    return {"available": True, "active": active, "tool": tool}
+
+
+def toggle_night_light() -> bool:
+    st = get_night_light_status()
+    if not st["available"]:
+        return False
+    tool = st["tool"]
+    if st["active"]:
+        subprocess.run(["pkill", "-x", tool], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+        return False
+    if tool == "wlsunset":
+        subprocess.Popen(["wlsunset", "-T", "4000", "-t", "3400"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        subprocess.Popen(["gammastep", "-O", "3800"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return True
+
+
+def get_media_status() -> dict[str, Any]:
+    if not shutil.which("playerctl"):
+        return {"available": False, "active": False, "status": "Stopped", "title": "", "artist": ""}
+    status = run_cmd(["playerctl", "status"], timeout=1.0).strip()
+    if status not in ("Playing", "Paused"):
+        return {"available": True, "active": False, "status": "Stopped", "title": "", "artist": ""}
+    title = run_cmd(["playerctl", "metadata", "--format", "{{title}}"], timeout=1.0).strip()
+    artist = run_cmd(["playerctl", "metadata", "--format", "{{artist}}"], timeout=1.0).strip()
+    return {"available": True, "active": True, "status": status, "title": title, "artist": artist}
+
+
+def media_action(action: str) -> None:
+    if action in ("play-pause", "previous", "next") and shutil.which("playerctl"):
+        subprocess.run(["playerctl", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)

@@ -27,7 +27,9 @@ from PyQt6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
+    QLineEdit,
     QProgressBar,
     QPushButton,
     QSlider,
@@ -364,6 +366,9 @@ class ControlCenterWindow(QWidget):
         self._disp_selected_out: str = ""
         self._disp_mode_specs: list[str] = []
         self._active_bt_card: str = ""
+        self._bt_cards_list: list[dict[str, Any]] = []
+        self._throttle_timers: dict[str, QTimer] = {}
+        self._throttle_vals: dict[str, int] = {}
         self._bt_per_device_draft: dict[str, str] = dict(
             self.cfg.get("automation", {}).get("on_bt_audio", {}).get("per_device", {})
         )
@@ -660,6 +665,50 @@ class ControlCenterWindow(QWidget):
 
         lay.addLayout(media_row)
 
+        # --- Rangée rapide : Ne pas déranger & Mode Nuit ---
+        quick_row = QHBoxLayout()
+        quick_row.setSpacing(8)
+        self.btn_dnd = QPushButton(f"  {self.t('dnd')}")
+        self.btn_dnd.setProperty("class", "ModePill")
+        self.btn_dnd.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_dnd.setToolTip(self.t("tip_dnd"))
+        self.btn_dnd.clicked.connect(self._on_toggle_dnd)
+        quick_row.addWidget(self.btn_dnd, 1)
+
+        self.btn_night = QPushButton(f"  {self.t('night_light')}")
+        self.btn_night.setProperty("class", "ModePill")
+        self.btn_night.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_night.setToolTip(self.t("tip_night"))
+        self.btn_night.clicked.connect(self._on_toggle_night_light)
+        quick_row.addWidget(self.btn_night, 1)
+        lay.addLayout(quick_row)
+
+        # --- Bandeau dynamique Média MPRIS (visible uniquement si lecteur actif) ---
+        self.media_card = self._make_card()
+        self.media_card.setVisible(False)
+        medl = QHBoxLayout(self.media_card)
+        medl.setContentsMargins(10, 6, 10, 6)
+        medl.setSpacing(6)
+        self.lbl_media_title = QLabel(self.t("media_none"))
+        self.lbl_media_title.setProperty("class", "Title")
+        btn_m_prev = QPushButton("")
+        btn_m_prev.setProperty("class", "IconSmall")
+        btn_m_prev.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_m_prev.clicked.connect(lambda: self._run_bg(lambda: tm.media_action("previous"), 250))
+        self.btn_m_play = QPushButton("")
+        self.btn_m_play.setProperty("class", "IconSmall")
+        self.btn_m_play.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_m_play.clicked.connect(lambda: self._run_bg(lambda: tm.media_action("play-pause"), 250))
+        btn_m_next = QPushButton("")
+        btn_m_next.setProperty("class", "IconSmall")
+        btn_m_next.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_m_next.clicked.connect(lambda: self._run_bg(lambda: tm.media_action("next"), 250))
+        medl.addWidget(self.lbl_media_title, 1)
+        medl.addWidget(btn_m_prev)
+        medl.addWidget(self.btn_m_play)
+        medl.addWidget(btn_m_next)
+        lay.addWidget(self.media_card)
+
         # --- Bandeau dynamique Profil Casque Bluetooth ---
         self.bt_prof_card = self._make_card()
         self.bt_prof_card.setVisible(False)
@@ -668,6 +717,10 @@ class ControlCenterWindow(QWidget):
         bpl.setSpacing(6)
         self.lbl_bt_card_name = QLabel("  BT")
         self.lbl_bt_card_name.setProperty("class", "Title")
+        self.combo_bt_cards = QComboBox()
+        self.combo_bt_cards.setToolTip(self.t("bt_card_select"))
+        self.combo_bt_cards.setVisible(False)
+        self.combo_bt_cards.activated.connect(self._on_bt_card_combo_selected)
         self.btn_bt_a2dp = QPushButton(self.t("bt_hifi"))
         self.btn_bt_a2dp.setProperty("class", "ModePill")
         self.btn_bt_a2dp.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -679,6 +732,7 @@ class ControlCenterWindow(QWidget):
         self.btn_bt_hfp.setToolTip(self.t("tip_bt_hfp"))
         self.btn_bt_hfp.clicked.connect(lambda: self._on_set_bt_profile("hfp"))
         bpl.addWidget(self.lbl_bt_card_name, 1)
+        bpl.addWidget(self.combo_bt_cards, 1)
         bpl.addWidget(self.btn_bt_a2dp)
         bpl.addWidget(self.btn_bt_hfp)
         lay.addWidget(self.bt_prof_card)
@@ -1520,6 +1574,9 @@ class ControlCenterWindow(QWidget):
                     "cpu": tm.get_cpu_stats(),
                     "ram": tm.get_ram_stats(),
                     "thermal": tm.get_thermal_and_fan(lang=self.lang),
+                    "dnd": tm.is_dnd_enabled(),
+                    "night": tm.get_night_light_status(),
+                    "media": tm.get_media_status(),
                 }
                 if need_det:
                     data["disk"] = tm.get_disk_stats()
@@ -1631,10 +1688,31 @@ class ControlCenterWindow(QWidget):
                 self.combo_sources.blockSignals(False)
 
         bt_cards = aud.get("bt_cards", [])
+        self._bt_cards_list = bt_cards
         if bt_cards:
-            card = bt_cards[0]
+            if not self._active_bt_card or not any(c["name"] == self._active_bt_card for c in bt_cards):
+                self._active_bt_card = bt_cards[0]["name"]
+            card = next((c for c in bt_cards if c["name"] == self._active_bt_card), bt_cards[0])
             self._active_bt_card = card["name"]
-            self.lbl_bt_card_name.setText(f"  {card['desc']}")
+
+            multi = len(bt_cards) > 1
+            self.lbl_bt_card_name.setVisible(not multi)
+            self.combo_bt_cards.setVisible(multi)
+            if multi and not self.combo_bt_cards.view().isVisible():
+                self.combo_bt_cards.blockSignals(True)
+                self.combo_bt_cards.clear()
+                for c in bt_cards:
+                    self.combo_bt_cards.addItem(f"  {c['desc']}", c["name"])
+                idx_c = self.combo_bt_cards.findData(self._active_bt_card)
+                self.combo_bt_cards.setCurrentIndex(idx_c if idx_c >= 0 else 0)
+                self.combo_bt_cards.blockSignals(False)
+
+            bat_match = next(
+                (dv.get("battery") for dv in bt.get("connected_devices", []) if dv.get("mac", "").upper() == card.get("mac", "").upper()),
+                None,
+            )
+            bat_suffix = f" ({bat_match}%)" if bat_match is not None else ""
+            self.lbl_bt_card_name.setText(f"  {card['desc']}{bat_suffix}")
             self._set_prop(self.btn_bt_a2dp, "state", "normal" if card["mode"] == "a2dp" else "")
             self._set_prop(self.btn_bt_hfp, "state", "eco" if card["mode"] == "hfp" else "")
             self.btn_bt_a2dp.setEnabled(bool(card.get("best_a2dp")))
@@ -1643,6 +1721,31 @@ class ControlCenterWindow(QWidget):
         else:
             self._active_bt_card = ""
             self.bt_prof_card.setVisible(False)
+
+        # DND & Mode Nuit
+        dnd_on = bool(d.get("dnd", False))
+        self._set_prop(self.btn_dnd, "state", "travel" if dnd_on else "")
+        night = d.get("night", {})
+        if night.get("available"):
+            self.btn_night.setEnabled(True)
+            self.btn_night.setToolTip(self.t("tip_night"))
+            self._set_prop(self.btn_night, "state", "travel" if night.get("active") else "")
+        else:
+            self.btn_night.setEnabled(False)
+            self.btn_night.setToolTip(self.t("night_missing"))
+            self._set_prop(self.btn_night, "state", "")
+
+        # Média MPRIS
+        media = d.get("media", {})
+        if media.get("active"):
+            m_txt = media.get("title") or self.t("media_none")
+            if media.get("artist"):
+                m_txt = f"{media['artist']} — {m_txt}"
+            self.lbl_media_title.setText(f"  {m_txt[:46]}")
+            self.btn_m_play.setText("" if media.get("status") == "Playing" else "")
+            self.media_card.setVisible(True)
+        else:
+            self.media_card.setVisible(False)
 
         pprof = d["power_profile"]
         p_states = {"power-saver": "eco", "balanced": "normal", "performance": "travel"}
@@ -1770,13 +1873,56 @@ class ControlCenterWindow(QWidget):
             self.wifi_list_layout.addWidget(QLabel(self.t("wifi_none")))
             return
         for net in nets[:5]:
+            row_w = QWidget()
+            row_l = QHBoxLayout(row_w)
+            row_l.setContentsMargins(0, 0, 0, 0)
+            row_l.setSpacing(4)
+            lock = " " if net.get("secured") else ""
             prefix = "✔ " if net["active"] else "   "
-            b = QPushButton(f"{prefix}{net['ssid']}   ({net['signal']}%)")
+            b = QPushButton(f"{prefix}{net['ssid']}{lock}  ({net['signal']}%)")
             b.setProperty("class", "ListItem")
             b.setProperty("connected", "true" if net["active"] else "false")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, s=net["ssid"]: self._run_bg(lambda: tm.connect_wifi_ssid(s), 800))
-            self.wifi_list_layout.addWidget(b)
+            b.clicked.connect(lambda _=False, n=net: self._on_wifi_net_clicked(n))
+            row_l.addWidget(b, 1)
+
+            if net["active"]:
+                b_disc = QPushButton(self.t("wifi_disconnect"))
+                b_disc.setProperty("class", "IconSmall")
+                b_disc.setCursor(Qt.CursorShape.PointingHandCursor)
+                b_disc.clicked.connect(lambda: self._run_bg(tm.disconnect_wifi, 700))
+                row_l.addWidget(b_disc)
+            if net.get("saved"):
+                b_fgt = QPushButton("")
+                b_fgt.setProperty("class", "IconSmall")
+                b_fgt.setToolTip(self.t("wifi_forget"))
+                b_fgt.setCursor(Qt.CursorShape.PointingHandCursor)
+                b_fgt.clicked.connect(lambda _=False, s=net["ssid"]: self._run_bg(lambda: tm.forget_wifi_ssid(s), 700))
+                row_l.addWidget(b_fgt)
+            self.wifi_list_layout.addWidget(row_w)
+
+    def _on_wifi_net_clicked(self, net: dict[str, Any]) -> None:
+        ssid = net["ssid"]
+        if net.get("active"):
+            return
+        pwd: str | None = None
+        if net.get("secured") and not net.get("saved"):
+            text, ok = QInputDialog.getText(
+                self,
+                self.t("wifi_pwd_title"),
+                self.t("wifi_pwd_prompt", ssid=ssid),
+                QLineEdit.EchoMode.Password,
+            )
+            if not ok or not text:
+                return
+            pwd = text
+
+        def do_connect() -> None:
+            ok_c, err = tm.connect_wifi_ssid(ssid, password=pwd)
+            if not ok_c:
+                tm.send_notification(self.t("wifi_err"), f"{ssid}: {err[:120]}", icon="", sync_id="9918")
+
+        self._run_bg(do_connect, 1000)
 
     def _toggle_bt_list(self) -> None:
         self._bt_expanded = not self._bt_expanded
@@ -1805,7 +1951,8 @@ class ControlCenterWindow(QWidget):
         for dev in devs[:5]:
             prefix = "● " if dev["connected"] else "○ "
             state_txt = self.t("connected") if dev["connected"] else self.t("connect")
-            b = QPushButton(f"{prefix}{dev['name']}  —  {state_txt}")
+            bat_txt = f" • {dev['battery']}%" if dev.get("battery") is not None else ""
+            b = QPushButton(f"{prefix}{dev['name']}{bat_txt}  —  {state_txt}")
             b.setProperty("class", "ListItem")
             b.setProperty("connected", "true" if dev["connected"] else "false")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1839,13 +1986,26 @@ class ControlCenterWindow(QWidget):
         self.btn_mute.setText(icon)
         self._set_prop(self.btn_mute, "muted", "true" if muted else "false")
 
+    def _throttle_apply(self, key: str, value: int, fn) -> None:
+        self._throttle_vals[key] = value
+        if key not in self._throttle_timers:
+            tmr = QTimer(self)
+            tmr.setSingleShot(True)
+            tmr.setInterval(55)
+            tmr.timeout.connect(lambda k=key, f=fn: f(self._throttle_vals[k]))
+            self._throttle_timers[key] = tmr
+        if not self._throttle_timers[key].isActive():
+            self._throttle_timers[key].start()
+
     def _on_bri_changed(self, val: int) -> None:
         self._update_bri_visuals(val)
         if self._slider_dragging:
-            tm.set_brightness_pct(val)
+            self._throttle_apply("bri", val, tm.set_brightness_pct)
 
     def _on_bri_released(self) -> None:
         self._slider_dragging = False
+        if "bri" in self._throttle_timers:
+            self._throttle_timers["bri"].stop()
         tm.set_brightness_pct(self.slider_bri.value())
 
     def _populate_disp_modes_for(self, out_name: str) -> None:
@@ -1887,10 +2047,12 @@ class ControlCenterWindow(QWidget):
     def _on_vol_changed(self, val: int) -> None:
         self._update_vol_visuals(val, getattr(self, "_aud_muted", False))
         if self._slider_dragging:
-            tm.set_volume_pct(val)
+            self._throttle_apply("vol", val, tm.set_volume_pct)
 
     def _on_vol_released(self) -> None:
         self._slider_dragging = False
+        if "vol" in self._throttle_timers:
+            self._throttle_timers["vol"].stop()
         tm.set_volume_pct(self.slider_vol.value())
 
     def _on_toggle_mute(self) -> None:
@@ -1907,14 +2069,28 @@ class ControlCenterWindow(QWidget):
     def _on_mic_changed(self, val: int) -> None:
         self._update_mic_visuals(val, getattr(self, "_mic_muted", False))
         if self._slider_dragging:
-            tm.set_mic_volume_pct(val)
+            self._throttle_apply("mic", val, tm.set_mic_volume_pct)
 
     def _on_mic_released(self) -> None:
         self._slider_dragging = False
+        if "mic" in self._throttle_timers:
+            self._throttle_timers["mic"].stop()
         tm.set_mic_volume_pct(self.slider_mic.value())
 
     def _on_toggle_mic(self) -> None:
         self._run_bg(tm.toggle_mic_mute, 200)
+
+    def _on_toggle_dnd(self) -> None:
+        self._run_bg(tm.toggle_dnd, 150)
+
+    def _on_toggle_night_light(self) -> None:
+        self._run_bg(tm.toggle_night_light, 250)
+
+    def _on_bt_card_combo_selected(self, idx: int) -> None:
+        cname = self.combo_bt_cards.itemData(idx)
+        if cname:
+            self._active_bt_card = cname
+            self.trigger_refresh()
 
     def _on_sink_selected(self, idx: int) -> None:
         if 0 <= idx < len(self._sink_map):

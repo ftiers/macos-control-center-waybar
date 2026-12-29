@@ -1,21 +1,40 @@
 #!/usr/bin/env bash
-# Contrôle des seuils de charge batterie Dell (sysfs charge_control_*_threshold)
+# Contrôle multi-marques des seuils de charge batterie (Dell, ThinkPad, ASUS, Framework, HP…)
 # Modes : normal (75-80%) | eco (50-80%) | travel (95-100%) | status
 set -euo pipefail
 
-BAT="/sys/class/power_supply/BAT0"
-if [[ ! -d "${BAT}" ]]; then
-    echo "Batterie BAT0 introuvable." >&2
+BAT=""
+for cand in /sys/class/power_supply/BAT*; do
+    if [[ -d "$cand" && ( -f "${cand}/charge_control_end_threshold" || -f "${cand}/charge_control_start_threshold" ) ]]; then
+        BAT="$cand"
+        break
+    fi
+done
+
+if [[ -z "${BAT}" ]]; then
+    for cand in /sys/class/power_supply/BAT*; do
+        if [[ -d "$cand" ]]; then
+            BAT="$cand"
+            break
+        fi
+    done
+fi
+
+if [[ -z "${BAT}" || ! -d "${BAT}" ]]; then
+    echo "Aucune batterie BAT* introuvable." >&2
     exit 1
 fi
 
 show_status() {
-    echo "Batterie : $(cat "${BAT}/model_name" 2>/dev/null || echo BAT0)"
-    echo "État     : $(cat "${BAT}/status") ($(cat "${BAT}/capacity")%)"
+    echo "Batterie : $(cat "${BAT}/model_name" 2>/dev/null || basename "${BAT}") ($(basename "${BAT}"))"
+    echo "État     : $(cat "${BAT}/status" 2>/dev/null || echo "?") ($(cat "${BAT}/capacity" 2>/dev/null || echo "?")%)"
     if [[ -f "${BAT}/charge_types" ]]; then
         echo "Mode     : $(cat "${BAT}/charge_types")"
     fi
-    echo "Seuils   : début $(cat "${BAT}/charge_control_start_threshold")% / fin $(cat "${BAT}/charge_control_end_threshold")%"
+    local s="n/a" e="n/a"
+    [[ -r "${BAT}/charge_control_start_threshold" ]] && s="$(cat "${BAT}/charge_control_start_threshold")%"
+    [[ -r "${BAT}/charge_control_end_threshold" ]] && e="$(cat "${BAT}/charge_control_end_threshold")%"
+    echo "Seuils   : début ${s} / fin ${e}"
 }
 
 set_thresholds() {
@@ -25,14 +44,23 @@ set_thresholds() {
         echo "Exécute avec sudo : sudo dell-battery-mode ${ACTION}" >&2
         exit 1
     fi
-    if [[ -f "${BAT}/charge_types" ]]; then
-        echo Custom > "${BAT}/charge_types"
+    if [[ -f "${BAT}/charge_types" && -w "${BAT}/charge_types" ]]; then
+        echo Custom > "${BAT}/charge_types" 2>/dev/null || true
     fi
-    # Ordre sûr pour éviter start >= end lors des transitions
-    echo 100 > "${BAT}/charge_control_end_threshold"
-    echo "${start}" > "${BAT}/charge_control_start_threshold"
-    echo "${end}" > "${BAT}/charge_control_end_threshold"
-    echo "✔ Seuils batterie réglés sur ${start}% - ${end}% (Custom)."
+    if [[ -w "${BAT}/charge_control_end_threshold" ]]; then
+        echo 100 > "${BAT}/charge_control_end_threshold" 2>/dev/null || true
+    fi
+    if [[ -w "${BAT}/charge_control_start_threshold" ]]; then
+        echo "${start}" > "${BAT}/charge_control_start_threshold"
+    fi
+    if [[ -w "${BAT}/charge_control_end_threshold" ]]; then
+        echo "${end}" > "${BAT}/charge_control_end_threshold"
+    fi
+    if [[ ! -w "${BAT}/charge_control_end_threshold" && ! -w "${BAT}/charge_control_start_threshold" ]]; then
+        echo "⚠ Ce modèle de PC n'expose pas de contrôle de seuil de charge sous Linux." >&2
+        exit 1
+    fi
+    echo "✔ Seuils batterie réglés sur ${start}% - ${end}%."
     sleep 1
     show_status
 }

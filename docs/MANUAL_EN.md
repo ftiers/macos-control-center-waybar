@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.4.0**
+Version **1.5.0**
 
 ---
 
@@ -28,8 +28,12 @@ Version **1.4.0**
 ## 2. The 5 Tabs
 
 ### ` Control`
-* **Wi-Fi**: One-click ON/OFF toggle + expandable nearby networks list with signal strength, scan button, and one-click connect.
-* **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list to connect/disconnect.
+* **Wi-Fi**: One-click ON/OFF toggle + expandable nearby networks list with signal strength, scan button, lock icon, **WPA2/WPA3 password dialog** for new networks, plus **Disconnect** and **Forget** buttons.
+* **Bluetooth**: One-click ON/OFF toggle + expandable paired devices list with **live battery %** on connected devices.
+* **Quick Toggles**:
+  * **Do Not Disturb (``)**: silences/restores plugin notifications (and syncs `dunstctl`/`makoctl` if installed), showing a purple indicator in Waybar.
+  * **Night Light (``)**: toggles blue-light filtering via `wlsunset` or `gammastep` when installed.
+* **MPRIS Media Bar** *(shown automatically when `playerctl` detects an active player)*: track/artist display with Previous / Play-Pause / Next controls.
 * **Display**:
   * Native brightness slider (`5–100%`) using `systemd-logind` D-Bus (`busctl SetBrightness`, no root needed).
   * Quick `60 Hz / 48 Hz` toggle for internal `eDP-1`.
@@ -37,7 +41,7 @@ Version **1.4.0**
 * **Sound & Mic**:
   * **Output volume (`0–120%`)** + mute button + output device switcher (moves active streams automatically).
   * **Microphone level (`0–150%`)** + mic mute button + input device switcher (moves active recording streams).
-* **Bluetooth Headset Profile Bar** *(shown automatically when a BT audio headset is connected)*:
+* **Bluetooth Headset Profile Bar** *(shown automatically when a BT audio headset is connected, with a **dropdown selector** when multiple headsets are connected and battery % display)*:
   * **`Hi-Fi (A2DP)`**: high-quality stereo playback (LDAC / AAC / SBC-XQ) while keeping PC mic active.
   * **`Audio + Mic (HFP)`**: call/meeting profile (`mSBC`) switching both output and microphone to the Bluetooth headset.
 * **CPU Profile**: switches `power-profiles-daemon` (`Power Saver`, `Balanced`, `Performance`).

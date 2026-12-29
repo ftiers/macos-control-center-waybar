@@ -1,6 +1,18 @@
 #!/usr/bin/env bash
-# Désinstallation propre — Centre de Contrôle macOS pour Waybar
+# Désinstallation propre — Centre de Contrôle macOS pour Waybar (v1.5.0)
 set -euo pipefail
+
+RESTORE=0
+for arg in "$@"; do
+    case "$arg" in
+        --restore) RESTORE=1 ;;
+        -h|--help)
+            echo "Usage: ./uninstall.sh [--restore]"
+            echo "  --restore   Restaure aussi les sauvegardes Waybar/labwc et retire dell-battery-mode (sudo)"
+            exit 0
+            ;;
+    esac
+done
 
 systemctl --user disable --now macos-cc-automator.service 2>/dev/null || true
 rm -f "${HOME}/.config/systemd/user/macos-cc-automator.service"
@@ -12,6 +24,20 @@ rm -f "${HOME}/.local/bin/macos-cc-waybar" \
       "${HOME}/.local/bin/macos-cc-automator" \
       "${HOME}/.local/share/applications/macos-control-center.desktop"
 
-echo "✔ Fichiers applicatifs supprimés."
-echo "ℹ Ta configuration personnelle est conservée dans ~/.config/macos-control-center/config.json (supprime-la si souhaité)."
-echo "ℹ Si tu avais utilisé --configure-waybar, une sauvegarde est disponible dans ~/.config/waybar/config.jsonc.bak-pre-cc."
+if [[ "$RESTORE" -eq 1 ]]; then
+    for f in "${HOME}/.config/waybar/config.jsonc" "${HOME}/.config/waybar/style.css" "${HOME}/.config/labwc/rc.xml"; do
+        if [[ -f "${f}.bak-pre-cc" ]]; then
+            cp -a "${f}.bak-pre-cc" "$f"
+            echo "✔ Restauré : $f"
+        fi
+    done
+    pkill -SIGUSR2 waybar 2>/dev/null || true
+    labwc --reconfigure 2>/dev/null || true
+    if [[ -f /etc/sudoers.d/dell-battery-mode || -f /usr/local/bin/dell-battery-mode ]]; then
+        sudo rm -f /etc/sudoers.d/dell-battery-mode /usr/local/bin/dell-battery-mode
+        echo "✔ dell-battery-mode et règle sudoers supprimés."
+    fi
+fi
+
+echo "✔ Désinstallation terminée."
+echo "ℹ Ta configuration personnelle est conservée dans ~/.config/macos-control-center/config.json."

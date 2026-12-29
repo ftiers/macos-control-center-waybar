@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.4.0**
+Version **1.5.0**
 
 ---
 
@@ -28,8 +28,12 @@ Version **1.4.0**
 ## 2. Les 5 onglets de l'interface
 
 ### Onglet ` Contrôle`
-* **Wi-Fi** : bouton rond bleu ON/OFF + bouton `▾` pour afficher et rejoindre les réseaux détectés (avec bouton de scan ``).
-* **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés en 1 clic.
+* **Wi-Fi** : bouton rond bleu ON/OFF + bouton `▾` pour afficher les réseaux détectés (scan ``, icône cadenas ``, **boîte de dialogue mot de passe WPA2/WPA3** pour les nouveaux réseaux, boutons **Déconnecter** et **Oublier**).
+* **Bluetooth** : bouton rond bleu ON/OFF + bouton `▾` pour connecter/déconnecter vos appareils appairés avec affichage du **% de batterie**.
+* **Actions rapides** :
+  * **Ne pas déranger (``)** : met en pause/réactive les notifications du plugin (et `dunstctl`/`makoctl` si présents) avec indicateur violet dans Waybar.
+  * **Mode Nuit (``)** : active/coupe le filtre lumière bleue via `wlsunset` ou `gammastep` (s’ils sont installés).
+* **Média MPRIS** *(affiché automatiquement si `playerctl` détecte un lecteur actif)* : titre/artiste + boutons Précédent / Lecture-Pause / Suivant.
 * **Écran** :
   * Curseur de luminosité (`5–100 %`) via `systemd-logind` (`busctl SetBrightness`, sans `sudo`).
   * Bouton rapide `60 Hz / 48 Hz` pour l’écran interne `eDP-1`.
@@ -39,7 +43,7 @@ Version **1.4.0**
   * Sélecteur **Sortie audio** (bascule le périphérique par défaut et déplace automatiquement tous les flux actifs : navigateur, visio, lecteur…).
   * Curseur **Micro (`0–150 %`)** + bouton Mute micro.
   * Sélecteur **Entrée micro** (PC vs casque Bluetooth, déplace les flux d’enregistrement actifs).
-* **Bandeau Casque Bluetooth** *(apparaît automatiquement lorsqu’un casque BT audio est connecté)* :
+* **Bandeau Casque Bluetooth** *(apparaît automatiquement lorsqu’un casque BT audio est connecté, avec **sélecteur déroulant** si plusieurs casques sont branchés et affichage du % de batterie)* :
   * **`Hi-Fi (A2DP)`** : qualité stéréo maximale (LDAC / AAC / SBC-XQ) et micro PC actif.
   * **`Son + Micro (HFP)`** : profil appel/visio (`mSBC`) basculant automatiquement la sortie et le micro sur le casque Bluetooth.
 * **Profil CPU** : bascule `power-profiles-daemon` (`Éco`, `Équilibré`, `Performance`).
