@@ -495,7 +495,29 @@ class ControlCenterWindow(QWidget):
         self.timer.timeout.connect(lambda: self.trigger_refresh())
         self.timer.start()
 
-        QTimer.singleShot(30, lambda: self.trigger_refresh(detailed=True))
+        # Pré-remplissage instantané depuis le snapshot daemon (zéro flash "…")
+        snap = tm.read_snapshot(max_age_s=10.0)
+        if snap is not None:
+            self._apply_telemetry({
+                "wifi": snap["wifi"],
+                "bt": snap["bt"],
+                "audio": snap["audio"],
+                "power_profile": snap["power_profile"],
+                "brightness": tm.get_brightness(),
+                "display": {"outputs": [], "edp_hz": "60"},
+                "battery": tm.get_battery_stats(lang=self.lang),
+                "cpu": tm.get_cpu_stats(),
+                "ram": tm.get_ram_stats(),
+                "thermal": tm.get_thermal_and_fan(lang=self.lang),
+                "dnd": tm.is_dnd_enabled(self.cfg),
+                "caffeine": tm.get_caffeine_status(),
+                "pomodoro": tm.get_pomodoro_status(notify_transition=False),
+                "night": tm.get_night_light_status(),
+                "media": {"available": False, "active": False},
+            })
+
+        # Premier rafraîchissement complet immédiat
+        QTimer.singleShot(20, lambda: self.trigger_refresh(detailed=True))
 
     def t(self, key: str, **kwargs: Any) -> str:
         return i18n.tr(key, lang=self.lang, **kwargs)

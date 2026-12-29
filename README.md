@@ -1,6 +1,6 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.7.7-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.8.0-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -18,7 +18,7 @@ Un **méga-plugin Centre de Contrôle style macOS** pour **Waybar** (Wayland : `
 
 | Catégorie | Fonctionnalités |
 |---|---|
-| **Barre Waybar unifiée** | Collecte **parallélisée** (`ThreadPoolExecutor`), remplace `backlight`, `pulseaudio`, `cpu`, `power-profiles-daemon` et `battery` par un seul bloc coloré (mode complet ou **compact icônes seules**), indicateur **Ne pas déranger**, icônes dynamiques et infobulle détaillée. |
+| **Barre Waybar unifiée** | Architecture **snapshot haute vitesse** (`macos-cc-automator` → `/run/user/$UID/macos-cc-state.json`) + `busctl` D-Bus direct (**×28 plus rapide** que `powerprofilesctl`), remplace `backlight`, `pulseaudio`, `cpu`, `power-profiles-daemon` et `battery` par un seul bloc coloré (mode complet ou **compact icônes seules**), indicateurs **Caféine / Pomodoro / DND**, icônes dynamiques et infobulle détaillée. |
 | **Wi-Fi (`nmcli`)** | Bouton ON/OFF, SSID & signal, liste dépliable avec **saisie de mot de passe WPA2/WPA3**, boutons **Déconnecter** / **Oublier** et scan. |
 | **Bluetooth & Audio BT** | ON/OFF, **% de batterie des appareils BT**, **sélecteur multi-casques** et bascule rapide `Hi-Fi (A2DP)` ↔ `Son + Micro (HFP)`. |
 | **Son & Micro (`wpctl`/`pactl`)** | Curseurs **throttlés (55 ms)** Volume (`0–120 %`) et Micro (`0–150 %`) + Mute, sélecteurs de sortie/entrée (déplace les flux actifs). |

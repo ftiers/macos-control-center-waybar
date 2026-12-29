@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Daemon d'automatisation secteur/batterie ET audio Bluetooth pour le Centre de Contrôle macOS.
+"""Daemon d'automatisation & snapshot haute vitesse pour le Centre de Contrôle macOS (v1.8.0).
 
 - Thread 1 : udevadm monitor power_supply (0 % CPU au repos) -> profils branché/débranché
 - Thread 2 : pactl subscribe (0 % CPU au repos) -> profils son & micro dès connexion d'un casque BT
+- Thread 3 : snapshot atomique dans /run/user/$UID/macos-cc-state.json toutes les 2,5 s
+             pour que Waybar s'affiche en < 50 ms sans spawner nmcli/bluetoothctl/powerprofilesctl.
 """
 from __future__ import annotations
 
@@ -16,6 +18,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import telemetry as tm
+
+
+def snapshot_loop() -> None:
+    """Maintient /run/user/$UID/macos-cc-state.json frais en permanence."""
+    while True:
+        try:
+            tm.write_snapshot()
+            tm.get_pomodoro_status(notify_transition=True)
+        except Exception:
+            pass
+        time.sleep(2.5)
 
 
 def watch_bt_audio_loop() -> None:
@@ -45,10 +58,10 @@ def watch_bt_audio_loop() -> None:
                     continue
                 if "'remove'" in low:
                     seen_cards = {c["name"] for c in tm.get_bt_audio_cards()}
+                    tm.write_snapshot()
                     tm.refresh_waybar(reload_config=False)
                     continue
                 if "'new'" in low:
-                    # Attend que BlueZ/WirePlumber termine d'exposer les profils de la carte
                     time.sleep(1.2)
                     cur_cards = tm.get_bt_audio_cards()
                     cur_names = {c["name"] for c in cur_cards}
@@ -58,6 +71,7 @@ def watch_bt_audio_loop() -> None:
                         cfg = tm.load_config()
                         if cfg.get("automation", {}).get("on_bt_audio", {}).get("enabled", True):
                             tm.apply_bt_audio_automation(card_name=cname, cfg=cfg)
+                    tm.write_snapshot()
                     tm.refresh_waybar(reload_config=False)
         except Exception:
             time.sleep(3.0)
@@ -91,6 +105,7 @@ def watch_power_loop() -> None:
                 cfg = tm.load_config()
                 if cfg.get("automation", {}).get("enabled", True):
                     tm.apply_automation_profile("ac" if cur_ac else "battery", cfg=cfg)
+                tm.write_snapshot()
     else:
         while True:
             time.sleep(2.5)
@@ -103,6 +118,7 @@ def watch_power_loop() -> None:
                 cfg = tm.load_config()
                 if cfg.get("automation", {}).get("enabled", True):
                     tm.apply_automation_profile("ac" if cur_ac else "battery", cfg=cfg)
+                tm.write_snapshot()
 
 
 def main() -> None:
@@ -116,6 +132,7 @@ def main() -> None:
         target = args[idx + 1] if idx + 1 < len(args) else None
         print("Applied:", tm.apply_automation_profile(target))
     else:
+        threading.Thread(target=snapshot_loop, daemon=True).start()
         threading.Thread(target=watch_bt_audio_loop, daemon=True).start()
         watch_power_loop()
 

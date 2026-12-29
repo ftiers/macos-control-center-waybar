@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.7.7"
-APP_BUILD = "2026.12.29-r15"
+APP_VERSION = "1.8.0"
+APP_BUILD = "2026.12.29-r16"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -29,6 +29,7 @@ CONFIG_FILE = CONFIG_DIR / "config.json"
 WAYBAR_CFG = Path.home() / ".config" / "waybar" / "config.jsonc"
 CPU_STATE_FILE = Path(f"/tmp/macos-cc-cpu-{os.getuid()}.stat")
 CACHE_FILE = Path(f"/tmp/macos-cc-cache-{os.getuid()}.json")
+STATE_SNAPSHOT_FILE = Path(f"/run/user/{os.getuid()}/macos-cc-state.json")
 BATTERY_HELPER = "/usr/local/bin/dell-battery-mode"
 
 
@@ -58,6 +59,10 @@ def _cache_set(key: str, val: Any) -> None:
 
 def _cache_clear(*keys: str) -> None:
     try:
+        if not keys:
+            STATE_SNAPSHOT_FILE.unlink(missing_ok=True)
+        elif any(k in ("wifi_summary", "bt_summary", "power_profile") for k in keys):
+            STATE_SNAPSHOT_FILE.unlink(missing_ok=True)
         if not CACHE_FILE.is_file():
             return
         if not keys:
@@ -620,8 +625,21 @@ def get_power_profile() -> str:
     cached = _cache_get("power_profile", 6.0)
     if isinstance(cached, str):
         return cached
-    p = run_cmd(["powerprofilesctl", "get"], timeout=1.5).strip()
-    val = p if p in ("power-saver", "balanced", "performance") else "balanced"
+    val = ""
+    # Appel D-Bus direct via busctl (~7 ms au lieu de ~194 ms avec powerprofilesctl)
+    if shutil.which("busctl"):
+        for svc, path in (
+            ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+            ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
+        ):
+            out = run_cmd(["busctl", "--system", "get-property", svc, path, svc, "ActiveProfile"], timeout=0.8).strip()
+            m = re.search(r'"([^"]+)"', out)
+            if m and m.group(1) in ("power-saver", "balanced", "performance"):
+                val = m.group(1)
+                break
+    if not val:
+        p = run_cmd(["powerprofilesctl", "get"], timeout=1.5).strip()
+        val = p if p in ("power-saver", "balanced", "performance") else "balanced"
     _cache_set("power_profile", val)
     return val
 
@@ -632,6 +650,7 @@ def set_power_profile(profile: str) -> bool:
     res = subprocess.run(["powerprofilesctl", "set", profile], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
     if res.returncode == 0:
         _cache_set("power_profile", profile)
+        STATE_SNAPSHOT_FILE.unlink(missing_ok=True)
         refresh_waybar()
         return True
     return False
@@ -1586,6 +1605,48 @@ def get_media_status() -> dict[str, Any]:
 def media_action(action: str) -> None:
     if action in ("play-pause", "previous", "next") and shutil.which("playerctl"):
         subprocess.run(["playerctl", action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+# ---------------------------------------------------------------------------
+# SNAPSHOT RAPIDE EN MÉMOIRE (/run/user/$UID/macos-cc-state.json)
+# ---------------------------------------------------------------------------
+
+def read_snapshot(max_age_s: float = 8.0) -> dict[str, Any] | None:
+    try:
+        if not STATE_SNAPSHOT_FILE.is_file():
+            return None
+        data = json.loads(STATE_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and (time.time() - float(data.get("ts", 0))) < max_age_s:
+            return data
+    except Exception:
+        pass
+    return None
+
+
+def write_snapshot(lang: str | None = None) -> dict[str, Any]:
+    from concurrent.futures import ThreadPoolExecutor
+
+    lang = lang or get_active_lang()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_wifi = pool.submit(get_wifi_stats, False)
+        f_bt = pool.submit(get_bluetooth_stats, False)
+        f_aud = pool.submit(get_audio_stats, False)
+        f_pprof = pool.submit(get_power_profile)
+        snap: dict[str, Any] = {
+            "ts": time.time(),
+            "wifi": f_wifi.result(),
+            "bt": f_bt.result(),
+            "audio": f_aud.result(),
+            "power_profile": f_pprof.result(),
+        }
+    try:
+        STATE_SNAPSHOT_FILE.parent.mkdir(parents=True, exist_ok=True)
+        tmp = STATE_SNAPSHOT_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(snap, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, STATE_SNAPSHOT_FILE)
+    except Exception:
+        pass
+    return snap
 
 
 # ---------------------------------------------------------------------------

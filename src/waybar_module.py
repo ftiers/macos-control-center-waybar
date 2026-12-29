@@ -32,25 +32,30 @@ def emit_status() -> None:
     compact = bool(cfg.get("compact_mode", False))
     hide_fan_zero = bool(cfg.get("hide_fan_when_zero", True))
 
-    # Collecte parallèle des sondes pour réduire la latence à chaque refresh
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        f_wifi = pool.submit(tm.get_wifi_stats, False)
-        f_bt = pool.submit(tm.get_bluetooth_stats, False)
-        f_aud = pool.submit(tm.get_audio_stats, False)
-        f_pprof = pool.submit(tm.get_power_profile)
-        f_th = pool.submit(tm.get_thermal_and_fan, lang)
-        f_bat = pool.submit(tm.get_battery_stats, lang)
+    # Lecture instantanée du snapshot maintenu par macos-cc-automator (fallback parallèle si absent)
+    snap = tm.read_snapshot(max_age_s=8.0)
+    if snap is not None:
+        wifi = snap["wifi"]
+        bt = snap["bt"]
+        aud = snap["audio"]
+        pprof = snap["power_profile"]
+    else:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            f_wifi = pool.submit(tm.get_wifi_stats, False)
+            f_bt = pool.submit(tm.get_bluetooth_stats, False)
+            f_aud = pool.submit(tm.get_audio_stats, False)
+            f_pprof = pool.submit(tm.get_power_profile)
+            wifi = f_wifi.result()
+            bt = f_bt.result()
+            aud = f_aud.result()
+            pprof = f_pprof.result()
 
-        bri = tm.get_brightness()
-        cpu = tm.get_cpu_stats()
-        ram = tm.get_ram_stats()
-
-        wifi = f_wifi.result()
-        bt = f_bt.result()
-        aud = f_aud.result()
-        pprof = f_pprof.result()
-        th = f_th.result()
-        bat = f_bat.result()
+    # Sondes sysfs / procfs ultra-rapides (< 3 ms chacune)
+    bri = tm.get_brightness()
+    cpu = tm.get_cpu_stats()
+    ram = tm.get_ram_stats()
+    th = tm.get_thermal_and_fan(lang=lang)
+    bat = tm.get_battery_stats(lang=lang)
 
     dnd = tm.is_dnd_enabled(cfg)
     caff = tm.get_caffeine_status()
