@@ -2322,7 +2322,7 @@ class ControlCenterWindow(QWidget):
         menu.exec(pos)
 
     def _build_power_page(self) -> QWidget:
-        """Page intégrée Session & Alimentation style LXQt (aucune fenêtre séparée, zéro bug Wayland)."""
+        """Page intégrée Session & Alimentation style LXQt avec badges d'icônes colorés."""
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -2341,22 +2341,45 @@ class ControlCenterWindow(QWidget):
         grid = QGridLayout()
         grid.setSpacing(10)
         actions = [
-            ("logout", "", "pwr_logout", "pwr_desc_logout", False, False),
-            ("lock", "", "pwr_lock", "pwr_desc_lock", False, False),
-            ("suspend", "", "pwr_suspend", "pwr_desc_suspend", False, False),
-            ("hibernate", "", "pwr_hibernate", "pwr_desc_hibernate", False, False),
-            ("reboot", "", "pwr_reboot", "pwr_desc_reboot", True, True),
-            ("poweroff", "", "pwr_poweroff", "pwr_desc_poweroff", True, True),
+            ("logout", "", "#64d2ff", "rgba(100, 210, 255, 0.20)", "pwr_logout", "pwr_desc_logout", False, False),
+            ("lock", "", "#bf5af2", "rgba(191, 90, 242, 0.20)", "pwr_lock", "pwr_desc_lock", False, False),
+            ("suspend", "", "#0a84ff", "rgba(10, 132, 255, 0.22)", "pwr_suspend", "pwr_desc_suspend", False, False),
+            ("hibernate", "", "#32ade6", "rgba(50, 173, 230, 0.20)", "pwr_hibernate", "pwr_desc_hibernate", False, False),
+            ("reboot", "", "#ff9f0a", "rgba(255, 159, 10, 0.22)", "pwr_reboot", "pwr_desc_reboot", True, True),
+            ("poweroff", "", "#ff453a", "rgba(255, 69, 58, 0.24)", "pwr_poweroff", "pwr_desc_poweroff", True, True),
         ]
-        for idx, (act, icon, tkey, dkey, confirm, danger) in enumerate(actions):
+        for idx, (act, icon, fg, bg, tkey, dkey, confirm, danger) in enumerate(actions):
             short = self.t(tkey).split(" ", 1)[-1]
-            b = QPushButton(f"{icon}\n{short}")
+            b = QPushButton()
             b.setProperty("class", "LeaveTile")
             if danger:
                 b.setProperty("danger", "true")
             b.setToolTip(self.t(dkey))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.setMinimumHeight(78)
+            b.setMinimumHeight(96)
+
+            bl = QVBoxLayout(b)
+            bl.setContentsMargins(8, 12, 8, 10)
+            bl.setSpacing(7)
+            bl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+            badge = QLabel(icon)
+            badge.setFixedSize(44, 44)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            badge.setStyleSheet(
+                f"font-family: 'Font Awesome 6 Free Solid', 'Font Awesome 5 Free Solid', sans-serif;"
+                f"font-size: 19px; color: {fg}; background-color: {bg};"
+                f"border: 1px solid {fg}; border-radius: 22px;"
+            )
+            lbl = QLabel(short)
+            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+            lbl.setStyleSheet("font-size: 12px; font-weight: 600; color: #f5f5f7; background: transparent;")
+
+            bl.addWidget(badge, 0, Qt.AlignmentFlag.AlignHCenter)
+            bl.addWidget(lbl, 0, Qt.AlignmentFlag.AlignHCenter)
+
             b.clicked.connect(lambda _=False, a=act, k=tkey, c=confirm: self._on_power_action(a, k, c))
             grid.addWidget(b, idx // 3, idx % 3)
         cl.addLayout(grid)
