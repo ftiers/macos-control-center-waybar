@@ -2,6 +2,7 @@
 
 [![Version](https://img.shields.io/badge/version-1.5.0-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
+[![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](#)
 [![PyQt6](https://img.shields.io/badge/UI-PyQt6-41CD52.svg)](#)
@@ -152,6 +153,18 @@ La langue est détectée automatiquement depuis la locale du système (`LC_ALL`,
 * `it` — Italiano
 
 Vous pouvez également forcer une langue dans **Onglet `⚙ Config` → `Langue`**.
+
+---
+
+## 🔍 Veille automatique des prérequis & modules (GitHub Actions)
+
+Un workflow hebdomadaire ([`upstream-watch.yml`](.github/workflows/upstream-watch.yml), chaque lundi à 09:00 UTC) :
+* Vérifie les nouvelles versions de **PyQt6**, **Waybar**, **labwc**, **WirePlumber**, **PipeWire**, **BlueZ**, **playerctl** et **Font Awesome** par rapport à [`.github/upstream-baseline.json`](.github/upstream-baseline.json).
+* Détecte les mots-clés sensibles (*breaking*, *deprecated*, *removed*, *windowRule*, *rc.xml*, *wpctl*, *pactl*, *json*…) dans les notes de version.
+* Teste la compatibilité en direct avec la **dernière version de PyQt6** (syntaxe, parité i18n, smoke test UI `offscreen`).
+* **Ouvre ou met à jour automatiquement une seule Issue GitHub** (label `upstream-watch`) indiquant quels fichiers adapter si un changement ou une incompatibilité est détecté.
+
+[Dependabot](.github/dependabot.yml) surveille également les mises à jour de GitHub Actions chaque semaine.
 
 ---
 

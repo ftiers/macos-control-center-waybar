@@ -1,0 +1,130 @@
+name: Upstream Compatibility Watch
+
+on:
+  schedule:
+    # Analyse automatique chaque lundi à 09:00 UTC
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  upstream-watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install latest PyQt6 & system libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1 libgl1 libxkbcommon0 libdbus-1-3
+          pip install --upgrade PyQt6
+
+      - name: Check upstream dependency versions & release notes
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPORT_PATH: /tmp/upstream_report.md
+        run: python scripts/check_upstream.py
+
+      - name: Test compatibility with latest PyQt6
+        id: compat
+        continue-on-error: true
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          bash -n install.sh uninstall.sh scripts/dell-battery-mode
+          python -m py_compile src/*.py scripts/check_upstream.py
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, "src")
+          from PyQt6.QtWidgets import QApplication
+          import control_center_ui as ui, i18n, notifier
+
+          base = set(i18n.STRINGS["fr"].keys())
+          for code in ("en", "es", "de", "it"):
+              assert base == set(i18n.STRINGS[code].keys()), f"i18n mismatch in {code}"
+
+          app = QApplication([])
+          t = notifier.ToastNotification("Watch", "OK", icon="", timeout_ms=1000, slot=0)
+          t.close()
+          os.environ["LC_ALL"] = "en_US.UTF-8"
+          w = ui.ControlCenterWindow(initial_tab=0)
+          for i in range(5):
+              w.switch_tab(i)
+              app.processEvents()
+          w.close()
+          app.processEvents()
+          print("COMPAT_TEST_OK")
+          PY
+
+      - name: Create or update GitHub Issue if changes or breakage detected
+        if: steps.check.outputs.has_updates == 'true' || steps.compat.outcome == 'failure'
+        uses: actions/github-script@v7
+        env:
+          COMPAT_OUTCOME: ${{ steps.compat.outcome }}
+          UPDATE_COUNT: ${{ steps.check.outputs.update_count }}
+        with:
+          script: |
+            const fs = require('fs');
+            const label = 'upstream-watch';
+            const title = 'Veille amont : changements de prérequis / modules à vérifier';
+
+            // Assure l'existence du label
+            try {
+              await github.rest.issues.getLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+              });
+            } catch {
+              await github.rest.issues.createLabel({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                name: label,
+                color: 'd93f0b',
+                description: 'Mises à jour amont des prérequis / modules à vérifier',
+              });
+            }
+
+            let body = fs.readFileSync('/tmp/upstream_report.md', 'utf8');
+            if (process.env.COMPAT_OUTCOME === 'failure') {
+              body = '### ⚠️ Échec du test de compatibilité avec la dernière version de PyQt6\n\n' +
+                     'Le workflow a échoué lors du smoke test automatisé. Consultez les logs du run :\n' +
+                     `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\n` + body;
+            }
+            body += `\n---\n_Run automatique : ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}_`;
+
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label,
+            });
+
+            if (existing.data.length > 0) {
+              const issue = existing.data[0];
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body,
+              });
+              console.log(`Updated existing issue #${issue.number}`);
+            } else {
+              const created = await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title,
+                body,
+                labels: [label],
+              });
+              console.log(`Created issue #${created.data.number}`);
+            }

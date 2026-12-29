@@ -1,0 +1,10 @@
+{
+  "bluez": "5.85",
+  "fontawesome": "6.7.2",
+  "labwc": "0.20.3",
+  "pipewire": "1.4.0",
+  "playerctl": "v2.4.1",
+  "pyqt6": "6.8.1",
+  "waybar": "0.12.0",
+  "wireplumber": "0.5.8"
+}
