@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -21,6 +22,7 @@ from typing import Any
 
 from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QKeyEvent
+from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -48,6 +50,7 @@ import i18n
 import telemetry as tm
 
 PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
+SOCK_PATH = f"/run/user/{os.getuid()}/macos-control-center.sock"
 
 QSS = """
 QWidget#RootContainer {
@@ -2644,17 +2647,23 @@ class ControlCenterWindow(QWidget):
         )
 
 
-def _signal_existing_instance(open_settings: bool = False) -> bool:
-    """Envoie SIGUSR1 (toggle) ou SIGUSR2 (settings) à l'instance résidente si elle tourne."""
-    if PID_FILE.is_file():
+def _send_to_existing_instance(open_settings: bool = False) -> bool:
+    """Envoie 'toggle' ou 'settings' instantanément au daemon UI via socket UNIX (< 1 ms)."""
+    if not Path(SOCK_PATH).exists():
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.6)
+        s.connect(SOCK_PATH)
+        s.sendall(b"settings\n" if open_settings else b"toggle\n")
+        s.close()
+        return True
+    except Exception:
         try:
-            pid = int(PID_FILE.read_text(encoding="utf-8").strip())
-            os.kill(pid, 0)
-            os.kill(pid, signal.SIGUSR2 if open_settings else signal.SIGUSR1)
-            return True
+            Path(SOCK_PATH).unlink(missing_ok=True)
         except Exception:
-            PID_FILE.unlink(missing_ok=True)
-    return False
+            pass
+        return False
 
 
 def main() -> None:
@@ -2663,7 +2672,7 @@ def main() -> None:
     toggle = "--toggle" in args
     resident = "--daemon" in args
 
-    if (toggle or open_settings) and _signal_existing_instance(open_settings=open_settings):
+    if (toggle or open_settings) and _send_to_existing_instance(open_settings=open_settings):
         return
 
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -2677,6 +2686,35 @@ def main() -> None:
 
     win = ControlCenterWindow(initial_tab=3 if open_settings else 0, resident=resident)
 
+    # Serveur socket UNIX natif Qt (0 % CPU au repos, réveil instantané dans la boucle C++ Qt)
+    Path(SOCK_PATH).unlink(missing_ok=True)
+    server = QLocalServer(app)
+    server.listen(SOCK_PATH)
+
+    def _on_ipc_conn() -> None:
+        conn = server.nextPendingConnection()
+        if not conn:
+            return
+        if conn.waitForReadyRead(150):
+            cmd = bytes(conn.readAll()).decode("utf-8", errors="ignore").strip()
+            if cmd == "settings":
+                win.present_tab(3)
+            elif cmd == "show":
+                win.present_tab(0)
+            elif cmd == "hide":
+                win.hide()
+                win.timer.stop()
+            elif cmd == "quit":
+                win._force_quit = True
+                win.close()
+                app.quit()
+            else:
+                win.toggle_visible()
+        conn.disconnectFromServer()
+        conn.deleteLater()
+
+    server.newConnection.connect(_on_ipc_conn)
+
     def _quit_app(*_a) -> None:
         win._force_quit = True
         win.close()
@@ -2684,8 +2722,12 @@ def main() -> None:
 
     signal.signal(signal.SIGTERM, _quit_app)
     signal.signal(signal.SIGINT, _quit_app)
-    signal.signal(signal.SIGUSR1, lambda *_: QTimer.singleShot(0, win.toggle_visible))
-    signal.signal(signal.SIGUSR2, lambda *_: QTimer.singleShot(0, lambda: win.present_tab(3)))
+
+    # Permet à SIGTERM/SIGINT d'être traité proprement dans Qt
+    sig_timer = QTimer(app)
+    sig_timer.setInterval(1000)
+    sig_timer.timeout.connect(lambda: None)
+    sig_timer.start()
 
     if not resident:
         win.show()
@@ -2693,6 +2735,8 @@ def main() -> None:
     try:
         rc = app.exec()
     finally:
+        server.close()
+        Path(SOCK_PATH).unlink(missing_ok=True)
         try:
             if PID_FILE.is_file() and PID_FILE.read_text(encoding="utf-8").strip() == str(os.getpid()):
                 PID_FILE.unlink(missing_ok=True)
