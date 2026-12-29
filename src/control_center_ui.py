@@ -1997,8 +1997,17 @@ class ControlCenterWindow(QWidget):
 
         bat = d["battery"]
         if bat.get("present"):
+            thresh_ok = bool(bat.get("thresholds_supported", True))
             for key, btn in self.btn_bmode.items():
-                self._set_prop(btn, "state", key if key == bat["mode"] else "")
+                btn.setEnabled(thresh_ok)
+                if thresh_ok:
+                    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                    btn.setToolTip({"eco": "50% – 80%", "normal": "75% – 80%", "travel": "95% – 100%"}[key])
+                    self._set_prop(btn, "state", key if key == bat["mode"] else "")
+                else:
+                    btn.setCursor(Qt.CursorShape.ForbiddenCursor)
+                    btn.setToolTip(self.t("bat_thresh_unsupported"))
+                    self._set_prop(btn, "state", "")
 
             t_str = f" • {bat['time_str']}" if bat["time_str"] else ""
             self.lbl_bat_main.setText(f"{bat['state_icon']} {bat['level_icon']}  {bat['capacity']}% — {bat['status_fr']}")

@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.7.6"
-APP_BUILD = "2026.12.29-r14"
+APP_VERSION = "1.7.7"
+APP_BUILD = "2026.12.29-r15"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -452,11 +452,29 @@ def _format_duration(total_min: int) -> str:
     return f"{total_min // 60}h {total_min % 60:02d}min"
 
 
+def _find_battery_path() -> Path | None:
+    cands = sorted(Path("/sys/class/power_supply").glob("BAT*"))
+    for p in cands:
+        if p.is_dir() and ((p / "charge_control_end_threshold").exists() or (p / "charge_control_start_threshold").exists()):
+            return p
+    for p in cands:
+        if p.is_dir():
+            return p
+    return None
+
+
+def has_battery_threshold_support() -> bool:
+    bat = _find_battery_path()
+    if not bat:
+        return False
+    return (bat / "charge_control_end_threshold").exists() or (bat / "charge_control_start_threshold").exists()
+
+
 def get_battery_stats(lang: str | None = None) -> dict[str, Any]:
     lang = lang or get_active_lang()
-    bat = Path("/sys/class/power_supply/BAT0")
-    if not bat.is_dir():
-        return {"present": False}
+    bat = _find_battery_path()
+    if bat is None or not bat.is_dir():
+        return {"present": False, "thresholds_supported": False}
 
     cap = read_int(bat / "capacity", 0)
     status = read_text(bat / "status", "Unknown")
@@ -548,6 +566,7 @@ def get_battery_stats(lang: str | None = None) -> dict[str, Any]:
 
     return {
         "present": True,
+        "thresholds_supported": has_battery_threshold_support(),
         "capacity": cap,
         "status": status,
         "status_fr": status_fr,

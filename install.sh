@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.6.0)
+# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.7.7)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -10,10 +10,11 @@ SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
 CONFIG_DIR="${HOME}/.config/macos-control-center"
 WAYBAR_DIR="${HOME}/.config/waybar"
 
+INSTALL_DEPS=0
 INSTALL_DELL=0
 INSTALL_LID=0
 CONFIGURE_WAYBAR=0
-CONFIGURE_LABWC=0
+CONFIGURE_COMPOSITOR=0
 ADD_KEYBIND=0
 
 usage() {
@@ -21,26 +22,30 @@ usage() {
 Usage: ./install.sh [options]
 
 Options:
-  --configure-waybar   Intègre automatiquement le méga-plugin dans ~/.config/waybar/ (avec backup)
-  --configure-labwc    Ajoute/met à jour les règles de placement sous Waybar dans ~/.config/labwc/rc.xml
-  --add-keybind        Ajoute le raccourci clavier Super+C (W-c) dans ~/.config/labwc/rc.xml
-  --with-dell-battery  Installe /usr/local/bin/dell-battery-mode (multi-marques BAT*) + règle sudoers
-  --with-lid-control   Installe /usr/local/bin/macos-cc-lid-mode (capot fermé logind) + règle sudoers
-  --all                Active toutes les options ci-dessus
-  -h, --help           Affiche cette aide
+  --install-deps           Installe automatiquement les prérequis + wlsunset & playerctl (apt/pacman/dnf)
+  --configure-waybar       Intègre le méga-plugin dans ~/.config/waybar/ (avec backup)
+  --configure-compositor   Configure automatiquement labwc, Hyprland ou Sway (position dynamique selon Waybar)
+  --configure-labwc        Alias de --configure-compositor
+  --add-keybind            Ajoute le raccourci clavier Super+C (labwc / Hyprland / Sway)
+  --with-dell-battery      Installe /usr/local/bin/dell-battery-mode (multi-marques BAT*) + règle sudoers
+  --with-lid-control       Installe /usr/local/bin/macos-cc-lid-mode (capot fermé logind) + règle sudoers
+  --all                    Active toutes les options ci-dessus (sauf --install-deps sauf si déjà manquant)
+  -h, --help               Affiche cette aide
 EOF
 }
 
 for arg in "$@"; do
     case "$arg" in
-        --configure-waybar) CONFIGURE_WAYBAR=1 ;;
-        --configure-labwc)  CONFIGURE_LABWC=1 ;;
-        --add-keybind)      ADD_KEYBIND=1 ;;
-        --with-dell-battery) INSTALL_DELL=1 ;;
-        --with-lid-control)  INSTALL_LID=1 ;;
+        --install-deps)         INSTALL_DEPS=1 ;;
+        --configure-waybar)     CONFIGURE_WAYBAR=1 ;;
+        --configure-compositor) CONFIGURE_COMPOSITOR=1 ;;
+        --configure-labwc)      CONFIGURE_COMPOSITOR=1 ;;
+        --add-keybind)          ADD_KEYBIND=1 ;;
+        --with-dell-battery)    INSTALL_DELL=1 ;;
+        --with-lid-control)     INSTALL_LID=1 ;;
         --all)
             CONFIGURE_WAYBAR=1
-            CONFIGURE_LABWC=1
+            CONFIGURE_COMPOSITOR=1
             ADD_KEYBIND=1
             INSTALL_DELL=1
             INSTALL_LID=1
@@ -58,6 +63,17 @@ for arg in "$@"; do
 done
 
 echo "=== [1/5] Vérification des dépendances ==="
+if [[ "$INSTALL_DEPS" -eq 1 ]]; then
+    if command -v apt-get >/dev/null 2>&1; then
+        sudo apt-get update
+        sudo apt-get install -y python3-pyqt6 waybar wireplumber pulseaudio-utils network-manager bluez wlr-randr power-profiles-daemon fonts-font-awesome wlsunset playerctl || true
+    elif command -v pacman >/dev/null 2>&1; then
+        sudo pacman -S --needed python-pyqt6 waybar wireplumber libpulse networkmanager bluez-utils wlr-randr power-profiles-daemon ttf-font-awesome wlsunset playerctl || true
+    elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf install -y python3-pyqt6 waybar wireplumber pulseaudio-utils NetworkManager bluez wlr-randr power-profiles-daemon fontawesome-fonts wlsunset playerctl || true
+    fi
+fi
+
 MISSING=()
 for cmd in python3 waybar wpctl pactl nmcli bluetoothctl wlr-randr; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -69,12 +85,17 @@ if ! python3 -c "import PyQt6.QtWidgets" 2>/dev/null; then
 fi
 
 if [[ ${#MISSING[@]} -gt 0 ]]; then
-    echo "⚠ Dépendances manquantes ou optionnelles non trouvées : ${MISSING[*]}"
-    echo "  Debian/Ubuntu : sudo apt install python3-pyqt6 waybar wireplumber pulseaudio-utils network-manager bluez wlr-randr fonts-font-awesome"
-    echo "  Arch Linux    : sudo pacman -S python-pyqt6 waybar wireplumber libpulse networkmanager bluez-utils wlr-randr ttf-font-awesome"
-    echo "  Fedora        : sudo dnf install python3-pyqt6 waybar wireplumber pulseaudio-utils NetworkManager bluez wlr-randr fontawesome-fonts"
+    echo "⚠ Dépendances manquantes : ${MISSING[*]}"
+    echo "  Astuce : relance avec ./install.sh --install-deps --all pour les installer automatiquement."
 else
     echo "✔ Toutes les dépendances principales sont présentes."
+fi
+
+OPT_MISSING=()
+command -v wlsunset >/dev/null 2>&1 || command -v gammastep >/dev/null 2>&1 || OPT_MISSING+=("wlsunset (Mode Nuit)")
+command -v playerctl >/dev/null 2>&1 || OPT_MISSING+=("playerctl (Média MPRIS)")
+if [[ ${#OPT_MISSING[@]} -gt 0 ]]; then
+    echo "ℹ Optionnels absents (désactivés proprement dans l'UI) : ${OPT_MISSING[*]}"
 fi
 
 echo ""
@@ -129,7 +150,7 @@ if [[ ! -f "${CONFIG_DIR}/config.json" ]]; then
 fi
 
 echo ""
-echo "=== [4/5] Intégration Waybar & labwc (optionnel) ==="
+echo "=== [4/5] Intégration Waybar & Compositeur Wayland (labwc / Hyprland / Sway) ==="
 if [[ "$CONFIGURE_WAYBAR" -eq 1 && -f "${WAYBAR_DIR}/config.jsonc" ]]; then
     if [[ -f "${WAYBAR_DIR}/style.css" ]] && ! grep -q "#custom-control-center" "${WAYBAR_DIR}/style.css"; then
         cp -a "${WAYBAR_DIR}/style.css" "${WAYBAR_DIR}/style.css.bak-pre-cc"
@@ -147,21 +168,37 @@ else
     echo "ℹ Pour intégrer à Waybar automatiquement, relance avec --configure-waybar."
 fi
 
-if [[ ( "$CONFIGURE_LABWC" -eq 1 || "$ADD_KEYBIND" -eq 1 ) && -f "${HOME}/.config/labwc/rc.xml" ]]; then
-    cp -a "${HOME}/.config/labwc/rc.xml" "${HOME}/.config/labwc/rc.xml.bak-pre-cc"
+if [[ "$CONFIGURE_COMPOSITOR" -eq 1 || "$ADD_KEYBIND" -eq 1 ]]; then
     python3 - <<PY
-import re, subprocess
+import json, re, shutil, subprocess
 from pathlib import Path
 
-configure_labwc = bool(${CONFIGURE_LABWC})
+configure_comp = bool(${CONFIGURE_COMPOSITOR})
 add_keybind = bool(${ADD_KEYBIND})
 bin_path = "${BIN_DIR}/macos-control-center"
-rc = Path.home() / ".config/labwc/rc.xml"
-txt = rc.read_text(encoding="utf-8")
+home = Path.home()
 
-# Détection dynamique de l'écran principal & largeur via wlr-randr
+# 1. Lecture dynamique de la hauteur & position réelle de Waybar
+wb_height = 28
+wb_pos = "top"
+wb_cfg = home / ".config/waybar/config.jsonc"
+if wb_cfg.is_file():
+    try:
+        raw = wb_cfg.read_text(encoding="utf-8")
+        # Retire commentaires JSONC basiques //
+        clean = re.sub(r"//.*", "", raw)
+        data = json.loads(clean)
+        if isinstance(data, list) and data:
+            data = data[0]
+        if isinstance(data, dict):
+            wb_height = int(data.get("height", 28) or 28)
+            wb_pos = str(data.get("position", "top")).lower()
+    except Exception:
+        pass
+
+# 2. Détection dynamique de l'écran principal & résolution via wlr-randr
 out_name = "eDP-1"
-out_w = 1920
+out_w, out_h = 1920, 1080
 try:
     wlr = subprocess.check_output(["wlr-randr"], text=True, stderr=subprocess.DEVNULL, timeout=2)
     cur = None
@@ -173,7 +210,7 @@ try:
             if m:
                 if cur.startswith("eDP") or out_name == "eDP-1":
                     out_name = cur
-                    out_w = int(m.group(1))
+                    out_w, out_h = int(m.group(1)), int(m.group(2))
                     if cur.startswith("eDP"):
                         break
 except Exception:
@@ -181,41 +218,83 @@ except Exception:
 
 x_panel = max(0, out_w - 560 - 8)
 x_toast = max(0, out_w - 356 - 8)
+y_panel = (wb_height + 4) if wb_pos == "top" else max(0, out_h - 520 - wb_height - 4)
+y_toast = (wb_height + 6) if wb_pos == "top" else max(0, out_h - 90 - wb_height - 6)
 
-if configure_labwc:
-    panel_rules = f"""    <windowRule title="*macOS*" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
+# 3. labwc
+labwc_rc = home / ".config/labwc/rc.xml"
+if labwc_rc.is_file():
+    shutil.copy2(labwc_rc, str(labwc_rc) + ".bak-pre-cc")
+    txt = labwc_rc.read_text(encoding="utf-8")
+    if configure_comp and "*macOS*" not in txt:
+        rules = f"""    <windowRule title="*macOS*" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
       <action name="MoveToOutput" output="{out_name}" />
-      <action name="MoveTo" x="{x_panel}" y="32" />
+      <action name="MoveTo" x="{x_panel}" y="{y_panel}" />
     </windowRule>
     <windowRule title="macos-cc-toast*" serverDecoration="no" skipTaskbar="yes" skipWindowSwitcher="yes">
       <action name="MoveToOutput" output="{out_name}" />
-      <action name="MoveTo" x="{x_toast}" y="34" />
+      <action name="MoveTo" x="{x_toast}" y="{y_toast}" />
     </windowRule>"""
-
-    if "*macOS*" not in txt:
         if "<windowRules>" in txt:
-            txt = txt.replace("</windowRules>", panel_rules + "\n  </windowRules>", 1)
+            txt = txt.replace("</windowRules>", rules + "\n  </windowRules>", 1)
         elif "</labwc_config>" in txt:
-            txt = txt.replace("</labwc_config>", f"  <windowRules>\n{panel_rules}\n  </windowRules>\n\n</labwc_config>", 1)
-        print(f"✔ Règles labwc ajoutées pour {out_name} (panel x={x_panel}, toast x={x_toast}).")
-    else:
-        print("ℹ Règles labwc déjà présentes.")
-
-if add_keybind and "macos-control-center" not in txt:
-    kb = f"""    <keybind key="W-c">
+            txt = txt.replace("</labwc_config>", f"  <windowRules>\n{rules}\n  </windowRules>\n\n</labwc_config>", 1)
+        print(f"✔ labwc configuré ({out_name}: x={x_panel}, y={y_panel}, waybar={wb_pos} {wb_height}px).")
+    if add_keybind and "macos-control-center" not in txt and "</keyboard>" in txt:
+        kb = f"""    <keybind key="W-c">
       <action name="Execute" command="{bin_path} --toggle" />
     </keybind>"""
-    if "</keyboard>" in txt:
         txt = txt.replace("</keyboard>", kb + "\n  </keyboard>", 1)
-        print("✔ Raccourci clavier Super+C (W-c) ajouté.")
+        print("✔ Raccourci labwc Super+C (W-c) ajouté.")
+    labwc_rc.write_text(txt, encoding="utf-8")
+    subprocess.run(["labwc", "--reconfigure"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
-rc.write_text(txt, encoding="utf-8")
+# 4. Hyprland
+hypr_cfg = home / ".config/hypr/hyprland.conf"
+if hypr_cfg.is_file():
+    shutil.copy2(hypr_cfg, str(hypr_cfg) + ".bak-pre-cc")
+    txt = hypr_cfg.read_text(encoding="utf-8")
+    block = ""
+    if configure_comp and "macos-control-center" not in txt:
+        block += (
+            f"\n# macos-control-center-waybar\n"
+            f"windowrulev2 = float, class:^(macos-control-center)$\n"
+            f"windowrulev2 = move 100%-568 {y_panel}, class:^(macos-control-center)$\n"
+            f"windowrulev2 = pin, class:^(macos-control-center)$\n"
+            f"windowrulev2 = float, class:^(macos-cc-toast)$\n"
+            f"windowrulev2 = nofocus, class:^(macos-cc-toast)$\n"
+            f"windowrulev2 = move 100%-364 {y_toast}, class:^(macos-cc-toast)$\n"
+        )
+        print(f"✔ Hyprland configuré (y={y_panel}, waybar={wb_pos} {wb_height}px).")
+    if add_keybind and f"{bin_path} --toggle" not in txt:
+        block += f"bind = SUPER, C, exec, {bin_path} --toggle\n"
+        print("✔ Raccourci Hyprland Super+C ajouté.")
+    if block:
+        hypr_cfg.write_text(txt + block, encoding="utf-8")
+
+# 5. Sway
+sway_cfg = home / ".config/sway/config"
+if sway_cfg.is_file():
+    shutil.copy2(sway_cfg, str(sway_cfg) + ".bak-pre-cc")
+    txt = sway_cfg.read_text(encoding="utf-8")
+    block = ""
+    if configure_comp and "macos-control-center" not in txt:
+        block += (
+            f"\n# macos-control-center-waybar\n"
+            f'for_window [app_id="macos-control-center"] floating enable, border none, move position {x_panel} {y_panel}\n'
+            f'for_window [app_id="macos-cc-toast"] floating enable, border none, move position {x_toast} {y_toast}\n'
+        )
+        print(f"✔ Sway configuré (x={x_panel}, y={y_panel}, waybar={wb_pos} {wb_height}px).")
+    if add_keybind and f"{bin_path} --toggle" not in txt:
+        block += f"bindsym $mod+c exec {bin_path} --toggle\n"
+        print("✔ Raccourci Sway $mod+c ajouté.")
+    if block:
+        sway_cfg.write_text(txt + block, encoding="utf-8")
 PY
-    labwc --reconfigure 2>/dev/null || true
 fi
 
 echo ""
-echo "=== [5/5] Support limites de charge batterie (optionnel, multi-marques) ==="
+echo "=== [5/5] Helpers optionnels (batterie multi-marques & capot fermé) ==="
 if [[ "$INSTALL_DELL" -eq 1 ]]; then
     CURRENT_USER="$(id -un)"
     sudo install -m 0755 -o root -g root "${REPO_DIR}/scripts/dell-battery-mode" /usr/local/bin/dell-battery-mode
@@ -228,8 +307,6 @@ EOF
     sudo install -m 0440 -o root -g root "$TMP_SUDOERS" /etc/sudoers.d/dell-battery-mode
     rm -f "$TMP_SUDOERS"
     echo "✔ dell-battery-mode et règle sudoers installés pour ${CURRENT_USER}."
-else
-    echo "ℹ Optionnel : relance avec --with-dell-battery pour activer les modes Éco/Normal/Travel sans mot de passe."
 fi
 
 if [[ "$INSTALL_LID" -eq 1 ]]; then
@@ -244,8 +321,6 @@ EOF
     sudo install -m 0440 -o root -g root "$TMP_SUDOERS" /etc/sudoers.d/macos-cc-lid-mode
     rm -f "$TMP_SUDOERS"
     echo "✔ macos-cc-lid-mode et règle sudoers installés pour ${CURRENT_USER}."
-else
-    echo "ℹ Optionnel : relance avec --with-lid-control pour configurer le capot fermé (batterie/secteur/dock) sans mot de passe."
 fi
 
 echo ""

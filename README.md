@@ -1,6 +1,6 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.7.6-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.7.7-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -66,12 +66,12 @@ cd macos-control-center-waybar
 chmod +x install.sh uninstall.sh
 ```
 
-### Option 1 — Installation complète (Waybar + labwc auto-calculé + raccourci `Super+C`)
+### Option 1 — Installation clé en main sur un nouveau PC (dépendances + Waybar + compositeur + `Super+C` + batterie + capot fermé)
 ```bash
-./install.sh --configure-waybar --configure-labwc --add-keybind
+./install.sh --install-deps --all
 ```
 
-### Option 2 — Avec gestion des seuils de charge batterie (multi-marques, sans mot de passe)
+### Option 2 — Sans réinstaller les paquets système
 ```bash
 ./install.sh --all
 ```
