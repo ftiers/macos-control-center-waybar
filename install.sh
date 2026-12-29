@@ -144,6 +144,27 @@ if command -v systemctl >/dev/null 2>&1; then
     echo "✔ Service macos-cc-automator.service activé."
 fi
 
+cat <<EOF > "${SYSTEMD_USER_DIR}/macos-cc-ui.service"
+[Unit]
+Description=macOS Control Center — Resident UI Daemon (instant open)
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 ${APP_DIR}/control_center_ui.py --daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target
+EOF
+
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user daemon-reload || true
+    systemctl --user enable --now macos-cc-ui.service || true
+    echo "✔ Service macos-cc-ui.service activé (ouverture instantanée via socket UNIX)."
+fi
+
 if [[ ! -f "${CONFIG_DIR}/config.json" ]]; then
     cp "${REPO_DIR}/examples/config.example.json" "${CONFIG_DIR}/config.json"
     echo "✔ Configuration initiale créée : ${CONFIG_DIR}/config.json"

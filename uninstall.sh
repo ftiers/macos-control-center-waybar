@@ -14,8 +14,9 @@ for arg in "$@"; do
     esac
 done
 
-systemctl --user disable --now macos-cc-automator.service 2>/dev/null || true
-rm -f "${HOME}/.config/systemd/user/macos-cc-automator.service"
+systemctl --user disable --now macos-cc-automator.service macos-cc-ui.service 2>/dev/null || true
+rm -f "${HOME}/.config/systemd/user/macos-cc-automator.service" \
+      "${HOME}/.config/systemd/user/macos-cc-ui.service"
 systemctl --user daemon-reload 2>/dev/null || true
 
 rm -rf "${HOME}/.local/share/macos-control-center"
