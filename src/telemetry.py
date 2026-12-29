@@ -16,8 +16,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.8.2"
-APP_BUILD = "2026.12.29-r18"
+APP_VERSION = "1.8.3"
+APP_BUILD = "2026.12.29-r19"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -371,6 +371,22 @@ def get_ram_stats() -> dict[str, Any]:
     }
 
 
+_HWMON_MAP: dict[str, str] = {}
+_BAT_STATIC_CACHE: dict[str, Any] = {}
+
+
+def _get_hwmon_map() -> dict[str, str]:
+    global _HWMON_MAP
+    if not _HWMON_MAP:
+        mapping: dict[str, str] = {}
+        for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
+            name = read_text(f"{d}/name")
+            if name:
+                mapping[name] = d
+        _HWMON_MAP = mapping
+    return _HWMON_MAP
+
+
 def get_thermal_and_fan(lang: str | None = None) -> dict[str, Any]:
     lang = lang or get_active_lang()
     cpu_temp = 0.0
@@ -381,34 +397,33 @@ def get_thermal_and_fan(lang: str | None = None) -> dict[str, Any]:
     fan_max = 3800
     sensors_list: list[tuple[str, str]] = []
 
-    for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
-        name = read_text(f"{d}/name")
-        if name == "coretemp":
-            t_val = read_int(f"{d}/temp1_input", 0) / 1000.0
-            if t_val > 0:
-                cpu_temp = round(t_val, 1)
-                sensors_list.append((t("sensor_cpu", lang), f"{cpu_temp:.1f} °C"))
-        elif name == "nvme":
-            t_val = read_int(f"{d}/temp1_input", 0) / 1000.0
-            if t_val > 0:
-                nvme_temp = round(t_val, 1)
-                sensors_list.append((t("sensor_nvme", lang), f"{nvme_temp:.1f} °C"))
-        elif name == "iwlwifi_1":
-            t_val = read_int(f"{d}/temp1_input", 0) / 1000.0
-            if t_val > 0:
-                wifi_temp = round(t_val, 1)
-                sensors_list.append((t("sensor_wifi", lang), f"{wifi_temp:.1f} °C"))
-        elif name == "spd5118":
-            t_val = read_int(f"{d}/temp1_input", 0) / 1000.0
-            if t_val > 0:
-                ram_temp = round(t_val, 1)
-                sensors_list.append((t("sensor_ram", lang), f"{ram_temp:.1f} °C"))
-        elif name == "dell_smm":
-            fan_rpm = read_int(f"{d}/fan1_input", 0)
-            fan_max = read_int(f"{d}/fan1_max", 3800) or 3800
-            amb = read_int(f"{d}/temp2_input", 0) / 1000.0
-            if amb > 0:
-                sensors_list.append((t("sensor_chassis", lang), f"{amb:.1f} °C"))
+    hw = _get_hwmon_map()
+    if "coretemp" in hw:
+        t_val = read_int(f"{hw['coretemp']}/temp1_input", 0) / 1000.0
+        if t_val > 0:
+            cpu_temp = round(t_val, 1)
+            sensors_list.append((t("sensor_cpu", lang), f"{cpu_temp:.1f} °C"))
+    if "nvme" in hw:
+        t_val = read_int(f"{hw['nvme']}/temp1_input", 0) / 1000.0
+        if t_val > 0:
+            nvme_temp = round(t_val, 1)
+            sensors_list.append((t("sensor_nvme", lang), f"{nvme_temp:.1f} °C"))
+    if "iwlwifi_1" in hw:
+        t_val = read_int(f"{hw['iwlwifi_1']}/temp1_input", 0) / 1000.0
+        if t_val > 0:
+            wifi_temp = round(t_val, 1)
+            sensors_list.append((t("sensor_wifi", lang), f"{wifi_temp:.1f} °C"))
+    if "spd5118" in hw:
+        t_val = read_int(f"{hw['spd5118']}/temp1_input", 0) / 1000.0
+        if t_val > 0:
+            ram_temp = round(t_val, 1)
+            sensors_list.append((t("sensor_ram", lang), f"{ram_temp:.1f} °C"))
+    if "dell_smm" in hw:
+        fan_rpm = read_int(f"{hw['dell_smm']}/fan1_input", 0)
+        fan_max = read_int(f"{hw['dell_smm']}/fan1_max", 3800) or 3800
+        amb = read_int(f"{hw['dell_smm']}/temp2_input", 0) / 1000.0
+        if amb > 0:
+            sensors_list.append((t("sensor_chassis", lang), f"{amb:.1f} °C"))
 
     sensors_list.append((t("sensor_fan", lang), f"{fan_rpm} RPM (max {fan_max})"))
     return {
@@ -486,6 +501,32 @@ def get_battery_stats(lang: str | None = None) -> dict[str, Any]:
     if bat is None or not bat.is_dir():
         return {"present": False, "thresholds_supported": False}
 
+    # Métadonnées statiques cachées en mémoire (évite des lectures ACPI/EC lentes à chaque tick)
+    if not _BAT_STATIC_CACHE:
+        mday = read_text(bat / "manufacture_day", "")
+        mmonth = read_text(bat / "manufacture_month", "")
+        myear = read_text(bat / "manufacture_year", "")
+        _BAT_STATIC_CACHE.update({
+            "charge_design": read_int(bat / "charge_full_design", 0),
+            "voltage_design": read_int(bat / "voltage_min_design", 15000000) or 15000000,
+            "cycles": read_int(bat / "cycle_count", 0),
+            "health_txt": read_text(bat / "health", "N/A"),
+            "model": read_text(bat / "model_name", "BAT0"),
+            "manuf": read_text(bat / "manufacturer", ""),
+            "tech": read_text(bat / "technology", ""),
+            "manuf_date": f"{int(mday):02d}/{int(mmonth):02d}/{int(myear):04d}" if (mday.isdigit() and mmonth.isdigit() and myear.isdigit()) else "",
+            "thresholds_supported": has_battery_threshold_support(),
+        })
+
+    charge_design = int(_BAT_STATIC_CACHE["charge_design"])
+    voltage_design = int(_BAT_STATIC_CACHE["voltage_design"])
+    cycles = int(_BAT_STATIC_CACHE["cycles"])
+    health_txt = str(_BAT_STATIC_CACHE["health_txt"])
+    model = str(_BAT_STATIC_CACHE["model"])
+    manuf = str(_BAT_STATIC_CACHE["manuf"])
+    tech = str(_BAT_STATIC_CACHE["tech"])
+    manuf_date = str(_BAT_STATIC_CACHE["manuf_date"])
+
     cap = read_int(bat / "capacity", 0)
     status = read_text(bat / "status", "Unknown")
     ac_online = read_int("/sys/class/power_supply/AC/online", 0) == 1
@@ -493,21 +534,10 @@ def get_battery_stats(lang: str | None = None) -> dict[str, Any]:
     end = read_int(bat / "charge_control_end_threshold", 100)
     charge_now = read_int(bat / "charge_now", 0)
     charge_full = read_int(bat / "charge_full", 0)
-    charge_design = read_int(bat / "charge_full_design", 0)
     current_now = abs(read_int(bat / "current_now", 0))
     voltage_now = read_int(bat / "voltage_now", 0)
-    voltage_design = read_int(bat / "voltage_min_design", 15000000) or 15000000
     temp_raw = read_text(bat / "temp", "")
     temp_c = round(int(temp_raw) / 10.0, 1) if temp_raw.lstrip("-").isdigit() else None
-    cycles = read_int(bat / "cycle_count", 0)
-    health_txt = read_text(bat / "health", "N/A")
-    model = read_text(bat / "model_name", "BAT0")
-    manuf = read_text(bat / "manufacturer", "")
-    tech = read_text(bat / "technology", "")
-    mday = read_text(bat / "manufacture_day", "")
-    mmonth = read_text(bat / "manufacture_month", "")
-    myear = read_text(bat / "manufacture_year", "")
-    manuf_date = f"{int(mday):02d}/{int(mmonth):02d}/{int(myear):04d}" if (mday.isdigit() and mmonth.isdigit() and myear.isdigit()) else ""
 
     vnom = voltage_design / 1_000_000.0
     cur_mah = int(round(charge_now / 1000.0))

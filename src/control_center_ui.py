@@ -495,11 +495,12 @@ class ControlCenterWindow(QWidget):
         self.setStyleSheet(QSS)
         self.switch_tab(initial_tab)
 
-        # Refresh périodique (2.5s)
+        # Refresh périodique (2.5s) — actif UNIQUEMENT quand la fenêtre est visible (0 % CPU en arrière-plan)
         self.timer = QTimer(self)
         self.timer.setInterval(2500)
         self.timer.timeout.connect(lambda: self.trigger_refresh())
-        self.timer.start()
+        if not self._resident:
+            self.timer.start()
 
         # Pré-remplissage instantané depuis le snapshot daemon (zéro flash "…")
         snap = tm.read_snapshot(max_age_s=10.0)
@@ -522,8 +523,8 @@ class ControlCenterWindow(QWidget):
                 "media": {"available": False, "active": False},
             })
 
-        # Premier rafraîchissement complet immédiat
-        QTimer.singleShot(20, lambda: self.trigger_refresh(detailed=True))
+        if not self._resident:
+            QTimer.singleShot(20, lambda: self.trigger_refresh(detailed=True))
 
     def t(self, key: str, **kwargs: Any) -> str:
         return i18n.tr(key, lang=self.lang, **kwargs)
