@@ -83,12 +83,15 @@ from PyQt6.QtWidgets import (
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import i18n
 import telemetry as tm
+import updater
 
 from ui_style import QSS, AutoHeightStack
 
 class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
     bt_scan_ready = pyqtSignal(list)
+    update_status_ready = pyqtSignal(dict)
+    update_install_done = pyqtSignal(bool, str)
 
     def __init__(self, initial_tab: int = 0, resident: bool = False) -> None:
         super().__init__()
@@ -118,6 +121,9 @@ class ControlCenterWindow(QWidget):
         self._bt_expanded = False
         self.telemetry_ready.connect(self._apply_telemetry)
         self.bt_scan_ready.connect(self._on_bt_scan_ready)
+        self.update_status_ready.connect(self._apply_update_status)
+        self.update_install_done.connect(self._on_update_install_done)
+        self._latest_update_info: dict[str, Any] = updater.get_cached_update_status(tm.APP_VERSION)
 
         self.setWindowTitle(self.t("app_title"))
         self.setWindowFlags(
@@ -1351,6 +1357,27 @@ class ControlCenterWindow(QWidget):
         lbl_ver.setWordWrap(True)
         vl.addWidget(t_ver)
         vl.addWidget(lbl_ver)
+        self.lbl_upd_status = QLabel("")
+        self.lbl_upd_status.setProperty("class", "Subtle")
+        self.lbl_upd_status.setWordWrap(True)
+        vl.addWidget(self.lbl_upd_status)
+        upd_row = QHBoxLayout()
+        upd_row.setSpacing(6)
+        self.btn_upd_check = QPushButton(self.t("upd_btn_check"))
+        self.btn_upd_check.setProperty("class", "IconSmall")
+        self.btn_upd_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_upd_check.clicked.connect(self._on_check_updates)
+        self.btn_upd_install = QPushButton("")
+        self.btn_upd_install.setProperty("class", "IconSmall")
+        self.btn_upd_install.setStyleSheet("background-color:#ff453a; color:#ffffff; font-weight:600;")
+        self.btn_upd_install.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_upd_install.clicked.connect(self._on_install_update)
+        self.btn_upd_install.setVisible(False)
+        upd_row.addWidget(self.btn_upd_check)
+        upd_row.addWidget(self.btn_upd_install)
+        upd_row.addStretch()
+        vl.addLayout(upd_row)
+        self._apply_update_status(self._latest_update_info)
         vl.addStretch()
         top_row.addWidget(c_ver, 1)
 
@@ -1487,6 +1514,87 @@ class ControlCenterWindow(QWidget):
             return
         if not self.isActiveWindow():
             self.close()
+
+    def _on_check_updates(self) -> None:
+        self.lbl_upd_status.setText(self.t("upd_checking"))
+        self.btn_upd_check.setEnabled(False)
+
+        def _work() -> None:
+            res = updater.check_for_updates(tm.APP_VERSION, force=True)
+            tm.refresh_waybar()
+            self.update_status_ready.emit(res)
+
+        self._pool.submit(_work)
+
+    def _apply_update_status(self, res: dict[str, Any]) -> None:
+        self._latest_update_info = dict(res)
+        self.btn_upd_check.setEnabled(True)
+        if res.get("update_available"):
+            latest = str(res.get("latest", ""))
+            self.lbl_upd_status.setText(
+                f'<span style="color:#ff453a; font-weight:600;">⬆ {self.t("upd_available", cur=tm.APP_VERSION, latest=latest)}</span>'
+            )
+            self.btn_upd_install.setText(self.t("upd_btn_install", ver=latest))
+            self.btn_upd_install.setVisible(True)
+        elif res.get("error"):
+            self.lbl_upd_status.setText(self.t("upd_error", err=str(res["error"])[:80]))
+            self.btn_upd_install.setVisible(False)
+        else:
+            self.lbl_upd_status.setText(self.t("upd_up_to_date", ver=tm.APP_VERSION))
+            self.btn_upd_install.setVisible(False)
+
+    def _on_install_update(self) -> None:
+        info = self._latest_update_info
+        latest = str(info.get("latest", ""))
+        tag = str(info.get("tag", f"v{latest}"))
+        if not info.get("update_available") or not latest:
+            return
+        reply = QMessageBox.question(
+            self,
+            self.t("upd_confirm_title"),
+            self.t("upd_confirm_body", cur=tm.APP_VERSION, latest=latest),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if reply != QMessageBox.StandardButton.Yes:
+            return
+        self.btn_upd_check.setEnabled(False)
+        self.btn_upd_install.setEnabled(False)
+        self.lbl_upd_status.setText(self.t("upd_checking"))
+
+        def _work() -> None:
+            ok, msg = updater.install_update(tag)
+            self.update_install_done.emit(ok, msg)
+
+        self._pool.submit(_work)
+
+    def _on_update_install_done(self, ok: bool, msg: str) -> None:
+        self.btn_upd_check.setEnabled(True)
+        self.btn_upd_install.setEnabled(True)
+        if not ok:
+            self.lbl_upd_status.setText(
+                f'<span style="color:#ff453a;">{self.t("upd_error", err=msg[:100])}</span>'
+            )
+            return
+        latest = str(self._latest_update_info.get("latest", tm.APP_VERSION))
+        self.lbl_upd_status.setText(
+            f'<span style="color:#30d158; font-weight:600;">{self.t("upd_done", ver=latest)}</span>'
+        )
+        tm.refresh_waybar(reload_config=True)
+        # Redémarre le démon UI sur la nouvelle version
+        args = [sys.executable, str(Path(__file__).resolve()), "--daemon"]
+        subprocess.Popen(
+            args,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        self._force_quit = True
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
 
     def _launch(self, cmd: list[str]) -> None:
         if shutil.which(cmd[0]) or os.path.exists(cmd[0]):

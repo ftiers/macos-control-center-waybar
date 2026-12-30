@@ -15,6 +15,7 @@ sys.path.insert(0, str(SRC_DIR))
 
 import i18n  # noqa: E402
 import telemetry as tm  # noqa: E402
+import updater  # noqa: E402
 
 
 class TestI18n(unittest.TestCase):
@@ -129,9 +130,41 @@ class TestSnapshotCache(unittest.TestCase):
                 self.assertIsNone(tm.read_snapshot(max_age_s=5.0))
 
 
+    def test_bluetooth_icons(self) -> None:
+        self.assertEqual(tm.bluetooth_icon_and_color(False, False), ("", "#6e6e73", False))
+        self.assertEqual(tm.bluetooth_icon_and_color(True, False), ("", "#d1d1d6", False))
+        self.assertEqual(tm.bluetooth_icon_and_color(True, True), ("", "#0a84ff", True))
+
+
+class TestUpdater(unittest.TestCase):
+    def test_version_parse_and_compare(self) -> None:
+        self.assertEqual(updater.parse_version("v1.8.7"), (1, 8, 7))
+        self.assertEqual(updater.parse_version("1.10"), (1, 10))
+        self.assertTrue(updater.is_newer_version("v1.8.7", "1.8.6"))
+        self.assertTrue(updater.is_newer_version("1.10.0", "1.8.7"))
+        self.assertFalse(updater.is_newer_version("v1.8.7", "1.8.7"))
+        self.assertFalse(updater.is_newer_version("v1.8.6", "1.8.7"))
+
+    def test_cached_update_status(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cf = Path(td) / "upd.json"
+            with mock.patch.object(updater, "UPDATE_CACHE_FILE", cf):
+                st = updater.get_cached_update_status("1.8.7")
+                self.assertFalse(st["update_available"])
+                cf.write_text(
+                    json.dumps({"checked_ts": time.time(), "latest": "1.8.8", "tag": "v1.8.8", "update_available": True}),
+                    encoding="utf-8",
+                )
+                st2 = updater.get_cached_update_status("1.8.7")
+                self.assertTrue(st2["update_available"])
+                self.assertEqual(st2["tag"], "v1.8.8")
+                st3 = updater.get_cached_update_status("1.8.8")
+                self.assertFalse(st3["update_available"])
+
+
 class TestConfigCacheAndVersion(unittest.TestCase):
     def test_app_version(self) -> None:
-        self.assertEqual(tm.APP_VERSION, "1.8.6")
+        self.assertEqual(tm.APP_VERSION, "1.8.7")
 
     def test_load_config_mtime_cache_and_isolation(self) -> None:
         with tempfile.TemporaryDirectory() as td:

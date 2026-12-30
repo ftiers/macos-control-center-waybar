@@ -19,8 +19,8 @@ from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.8.6"
-APP_BUILD = "2026.12.30-r23"
+APP_VERSION = "1.8.7"
+APP_BUILD = "2026.12.30-r24"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 

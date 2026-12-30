@@ -18,6 +18,20 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import telemetry as tm
+import updater
+
+
+def update_check_loop() -> None:
+    """Vérifie périodiquement (toutes les 6 h) les mises à jour GitHub en arrière-plan."""
+    time.sleep(20.0)
+    while True:
+        try:
+            res = updater.check_for_updates(tm.APP_VERSION, force=False)
+            if res.get("update_available"):
+                tm.refresh_waybar()
+        except Exception:
+            pass
+        time.sleep(3600.0)
 
 
 def snapshot_loop() -> None:
@@ -147,6 +161,7 @@ def main() -> None:
     else:
         threading.Thread(target=snapshot_loop, daemon=True).start()
         threading.Thread(target=watch_bt_audio_loop, daemon=True).start()
+        threading.Thread(target=update_check_loop, daemon=True).start()
         watch_power_loop()
 
 

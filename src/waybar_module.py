@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import telemetry as tm
+import updater
 
 
 def span(text: str, color: str | None = None, bold: bool = False) -> str:
@@ -60,6 +61,8 @@ def emit_status() -> None:
     dnd = tm.is_dnd_enabled(cfg)
     caff = tm.get_caffeine_status()
     pomo = tm.get_pomodoro_status(notify_transition=False)
+    upd = updater.get_cached_update_status(tm.APP_VERSION)
+    update_avail = bool(upd.get("update_available", False))
 
     segments: list[str] = []
     classes: list[str] = ["macos-cc"]
@@ -158,7 +161,11 @@ def emit_status() -> None:
     if dnd:
         segments.append(span("", "#bf5af2"))
     if items.get("cc_icon", True) or not segments:
-        segments.append(span("", "#f5f5f7"))
+        if update_avail:
+            classes.append("update-available")
+            segments.append(span("", "#ff453a", bold=True))
+        else:
+            segments.append(span("", "#f5f5f7"))
 
     bar_text = "   ".join(segments)
 
@@ -201,6 +208,10 @@ def emit_status() -> None:
         mm, ss = divmod(max(0, int(pomo["remaining_s"])), 60)
         ph_lbl = tr("pomo_focus") if pomo["phase"] == "focus" else (tr("pomo_long") if pomo["phase"] == "long" else tr("pomo_break"))
         tip_lines.append(f" {ph_lbl} : {mm:02d}:{ss:02d} (#{pomo['completed']})")
+    if update_avail:
+        tip_lines.append(
+            f"<span foreground=\"#ff453a\"><b>⬆ {html.escape(tr('upd_available', cur=tm.APP_VERSION, latest=upd['latest']), quote=False)}</b></span>"
+        )
     tip_lines.append("")
     tip_lines.append(tr("wb_click_left"))
     tip_lines.append(tr("wb_click_right"))
