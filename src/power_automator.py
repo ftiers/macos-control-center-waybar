@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Daemon d'automatisation & snapshot haute vitesse pour le Centre de Contrôle macOS (v1.8.0).
+"""Daemon d'automatisation & snapshot haute vitesse pour le Centre de Contrôle macOS (v1.8.6).
 
 - Thread 1 : udevadm monitor power_supply (0 % CPU au repos) -> profils branché/débranché
 - Thread 2 : pactl subscribe (0 % CPU au repos) -> profils son & micro dès connexion d'un casque BT
-- Thread 3 : snapshot atomique dans /run/user/$UID/macos-cc-state.json toutes les 2,5 s
+- Thread 3 : snapshot atomique dans /run/user/$UID/macos-cc-state.json toutes les 15 s
              pour que Waybar s'affiche en < 50 ms sans spawner nmcli/bluetoothctl/powerprofilesctl.
 """
 from __future__ import annotations
@@ -87,25 +87,38 @@ def watch_power_loop() -> None:
 
     udevadm = shutil.which("udevadm") or "/usr/bin/udevadm"
     if Path(udevadm).is_file():
-        proc = subprocess.Popen(
-            [udevadm, "monitor", "--udev", "--subsystem-match=power_supply"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            text=True,
-            bufsize=1,
-        )
-        assert proc.stdout is not None
-        for _line in proc.stdout:
-            cur_ac = tm.is_ac_online()
-            if cur_ac != last_ac:
-                last_ac = cur_ac
-                time.sleep(1.3)
-                if tm.is_ac_online() != cur_ac:
-                    continue
-                cfg = tm.load_config()
-                if cfg.get("automation", {}).get("enabled", True):
-                    tm.apply_automation_profile("ac" if cur_ac else "battery", cfg=cfg)
-                tm.write_snapshot()
+        while True:
+            proc: subprocess.Popen[str] | None = None
+            try:
+                proc = subprocess.Popen(
+                    [udevadm, "monitor", "--udev", "--subsystem-match=power_supply"],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    text=True,
+                    bufsize=1,
+                )
+                assert proc.stdout is not None
+                for _line in proc.stdout:
+                    cur_ac = tm.is_ac_online()
+                    if cur_ac != last_ac:
+                        last_ac = cur_ac
+                        time.sleep(1.3)
+                        if tm.is_ac_online() != cur_ac:
+                            continue
+                        cfg = tm.load_config()
+                        if cfg.get("automation", {}).get("enabled", True):
+                            tm.apply_automation_profile("ac" if cur_ac else "battery", cfg=cfg)
+                        tm.write_snapshot()
+            except Exception:
+                pass
+            finally:
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=2)
+                    except Exception:
+                        pass
+            time.sleep(3.0)
     else:
         while True:
             time.sleep(2.5)

@@ -129,5 +129,29 @@ class TestSnapshotCache(unittest.TestCase):
                 self.assertIsNone(tm.read_snapshot(max_age_s=5.0))
 
 
+class TestConfigCacheAndVersion(unittest.TestCase):
+    def test_app_version(self) -> None:
+        self.assertEqual(tm.APP_VERSION, "1.8.6")
+
+    def test_load_config_mtime_cache_and_isolation(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            cf = Path(td) / "config.json"
+            cf.write_text(json.dumps({"refresh_interval": 7}), encoding="utf-8")
+            with mock.patch.object(tm, "CONFIG_FILE", cf):
+                with mock.patch.object(tm, "_CFG_CACHE_MTIME_NS", None), mock.patch.object(tm, "_CFG_CACHE_DATA", None):
+                    c1 = tm.load_config()
+                    self.assertEqual(c1["refresh_interval"], 7)
+                    c1["refresh_interval"] = 999
+                    c2 = tm.load_config()
+                    self.assertEqual(c2["refresh_interval"], 7)
+                    # Force a distinct mtime on disk
+                    st = cf.stat()
+                    cf.write_text(json.dumps({"refresh_interval": 11}), encoding="utf-8")
+                    import os
+                    os.utime(cf, ns=(st.st_atime_ns, st.st_mtime_ns + 1_000_000))
+                    c3 = tm.load_config()
+                    self.assertEqual(c3["refresh_interval"], 11)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.7.7)
+# Script d'installation — Centre de Contrôle macOS pour Waybar (v1.8.6)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,6 +13,7 @@ WAYBAR_DIR="${HOME}/.config/waybar"
 INSTALL_DEPS=0
 INSTALL_DELL=0
 INSTALL_LID=0
+DEV_SYMLINK=0
 CONFIGURE_WAYBAR=0
 CONFIGURE_COMPOSITOR=0
 ADD_KEYBIND=0
@@ -29,7 +30,8 @@ Options:
   --add-keybind            Ajoute le raccourci clavier Super+C (labwc / Hyprland / Sway)
   --with-dell-battery      Installe /usr/local/bin/dell-battery-mode (multi-marques BAT*) + règle sudoers
   --with-lid-control       Installe /usr/local/bin/macos-cc-lid-mode (capot fermé logind) + règle sudoers
-  --all                    Active toutes les options ci-dessus (sauf --install-deps sauf si déjà manquant)
+  --dev                    Installe des liens symboliques vers src/*.py au lieu de copier (sync immédiate)
+  --all                    Active toutes les options ci-dessus (sauf --install-deps et --dev)
   -h, --help               Affiche cette aide
 EOF
 }
@@ -43,6 +45,7 @@ for arg in "$@"; do
         --add-keybind)          ADD_KEYBIND=1 ;;
         --with-dell-battery)    INSTALL_DELL=1 ;;
         --with-lid-control)     INSTALL_LID=1 ;;
+        --dev)                  DEV_SYMLINK=1 ;;
         --all)
             CONFIGURE_WAYBAR=1
             CONFIGURE_COMPOSITOR=1
@@ -101,8 +104,17 @@ fi
 echo ""
 echo "=== [2/5] Installation des fichiers dans ${APP_DIR} ==="
 mkdir -p "$APP_DIR" "$BIN_DIR" "$APP_MENU_DIR" "$SYSTEMD_USER_DIR" "$CONFIG_DIR"
-cp -f "${REPO_DIR}/src/"*.py "$APP_DIR/"
-chmod +x "$APP_DIR/"*.py
+if [[ "$DEV_SYMLINK" -eq 1 ]]; then
+    rm -f "$APP_DIR/"*.py
+    for f in "${REPO_DIR}/src/"*.py; do
+        ln -sf "$f" "${APP_DIR}/$(basename "$f")"
+    done
+    echo "✔ Mode dev : liens symboliques créés vers ${REPO_DIR}/src/*.py"
+else
+    rm -f "$APP_DIR/"*.py
+    cp -f "${REPO_DIR}/src/"*.py "$APP_DIR/"
+    chmod +x "$APP_DIR/"*.py
+fi
 
 ln -sf "${APP_DIR}/waybar_module.py" "${BIN_DIR}/macos-cc-waybar"
 ln -sf "${APP_DIR}/control_center_ui.py" "${BIN_DIR}/macos-control-center"

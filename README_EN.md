@@ -1,6 +1,6 @@
 # macOS Control Center for Waybar
 
-[![Version](https://img.shields.io/badge/version-1.8.5-blue.svg)](#)
+[![Version](https://img.shields.io/badge/version-1.8.6-blue.svg)](#)
 [![CI](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/ci.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions)
 [![Upstream Watch](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml/badge.svg)](https://github.com/ftiers/macos-control-center-waybar/actions/workflows/upstream-watch.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -82,6 +82,7 @@ chmod +x install.sh uninstall.sh
 ```bash
 ./install.sh
 ```
+*(Add `--dev` to install symlinks pointing directly to `src/*.py`.)*
 Then manually add the snippets from [`examples/waybar-config.jsonc`](examples/waybar-config.jsonc), [`examples/waybar-style.css`](examples/waybar-style.css), and [`examples/labwc-rc.xml`](examples/labwc-rc.xml).
 
 ---
@@ -129,7 +130,9 @@ macos-control-center-waybar/
 ├── src/
 │   ├── i18n.py                # Translations FR / EN / ES / DE / IT (260 keys)
 │   ├── telemetry.py           # sysfs, procfs, nmcli, bluez, pactl, wpctl, wlr-randr, busctl engine
+│   ├── telemetry_icons.py     # Dynamic FA6 icon & color helpers (brightness, volume)
 │   ├── waybar_module.py       # Waybar JSON module + Pango markup + scroll actions
+│   ├── ui_style.py            # Qt stylesheet (QSS) and AutoHeightStack widget
 │   ├── control_center_ui.py   # PyQt6 5-tab no-scrollbar UI
 │   ├── power_automator.py     # systemd --user daemon (udevadm + pactl subscribe)
 │   └── notifier.py            # Standalone macOS-style PyQt6 toasts

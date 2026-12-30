@@ -2,6 +2,7 @@
 """Moteur de télémétrie et de contrôle système pour le Centre de Contrôle macOS (Waybar + PyQt6)."""
 from __future__ import annotations
 
+import copy
 import glob
 import json
 import os
@@ -10,19 +11,22 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
-APP_VERSION = "1.8.5"
-APP_BUILD = "2026.12.29-r21"
+APP_VERSION = "1.8.6"
+APP_BUILD = "2026.12.30-r22"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(APP_DIR))
 import i18n
+from telemetry_icons import brightness_icon_and_color, volume_icon_and_color  # noqa: F401
 
 CONFIG_DIR = Path.home() / ".config" / "macos-control-center"
 CONFIG_FILE = CONFIG_DIR / "config.json"
@@ -151,10 +155,35 @@ REPLACED_MODULES = [
 ]
 
 
+_CFG_CACHE_LOCK = threading.Lock()
+_CFG_CACHE_MTIME_NS: int | None = None
+_CFG_CACHE_DATA: dict[str, Any] | None = None
+_SNAPSHOT_EXECUTOR: ThreadPoolExecutor | None = None
+_SNAPSHOT_EXECUTOR_LOCK = threading.Lock()
+
+
+def _get_snapshot_executor() -> ThreadPoolExecutor:
+    global _SNAPSHOT_EXECUTOR
+    with _SNAPSHOT_EXECUTOR_LOCK:
+        if _SNAPSHOT_EXECUTOR is None:
+            _SNAPSHOT_EXECUTOR = ThreadPoolExecutor(max_workers=4, thread_name_prefix="macos-cc-snap")
+        return _SNAPSHOT_EXECUTOR
+
+
 def load_config() -> dict[str, Any]:
-    cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    global _CFG_CACHE_MTIME_NS, _CFG_CACHE_DATA
     try:
-        if CONFIG_FILE.is_file():
+        cur_mtime_ns = CONFIG_FILE.stat().st_mtime_ns if CONFIG_FILE.is_file() else -1
+    except OSError:
+        cur_mtime_ns = -1
+
+    with _CFG_CACHE_LOCK:
+        if _CFG_CACHE_DATA is not None and _CFG_CACHE_MTIME_NS == cur_mtime_ns:
+            return copy.deepcopy(_CFG_CACHE_DATA)
+
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    try:
+        if cur_mtime_ns != -1:
             user_cfg = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
             if isinstance(user_cfg, dict):
                 if isinstance(user_cfg.get("bar_items"), dict):
@@ -179,6 +208,10 @@ def load_config() -> dict[str, Any]:
                         cfg[k] = v
     except Exception:
         pass
+
+    with _CFG_CACHE_LOCK:
+        _CFG_CACHE_MTIME_NS = cur_mtime_ns
+        _CFG_CACHE_DATA = copy.deepcopy(cfg)
     return cfg
 
 
@@ -195,8 +228,12 @@ def t(key: str, lang: str | None = None, **kwargs: Any) -> str:
 
 
 def save_config(cfg: dict[str, Any]) -> None:
+    global _CFG_CACHE_MTIME_NS, _CFG_CACHE_DATA
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     CONFIG_FILE.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    with _CFG_CACHE_LOCK:
+        _CFG_CACHE_MTIME_NS = None
+        _CFG_CACHE_DATA = None
 
 
 def run_cmd(args: list[str], timeout: float = 2.5, env_extra: dict[str, str] | None = None) -> str:
@@ -708,32 +745,6 @@ def _backlight_dev() -> tuple[str, Path] | tuple[None, None]:
         if p.is_dir():
             return p.name, p
     return None, None
-
-
-def brightness_icon_and_color(pct: int) -> tuple[str, str]:
-    """Retourne (icône FA6, couleur hex) selon le % réel de luminosité."""
-    if pct <= 20:
-        return "", "#98989d"
-    if pct <= 49:
-        return "", "#c7c7cc"
-    if pct <= 79:
-        return "", "#f5f5f7"
-    return "", "#ffd60a"
-
-
-def volume_icon_and_color(vol: int, muted: bool) -> tuple[str, str]:
-    """Retourne (icône FA6, couleur hex) selon le % réel du volume et l'état muet."""
-    if muted:
-        return "", "#8e8e93"
-    if vol <= 0:
-        return "", "#8e8e93"
-    if vol < 50:
-        return "", "#d1d1d6"
-    if vol < 80:
-        return "", "#f5f5f7"
-    if vol <= 100:
-        return "", "#64d2ff"
-    return "", "#ff9f0a"
 
 
 def get_brightness() -> dict[str, Any]:
@@ -1750,21 +1761,19 @@ def read_snapshot(max_age_s: float = 45.0) -> dict[str, Any] | None:
 
 
 def write_snapshot(lang: str | None = None) -> dict[str, Any]:
-    from concurrent.futures import ThreadPoolExecutor
-
     lang = lang or get_active_lang()
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        f_wifi = pool.submit(get_wifi_stats, False)
-        f_bt = pool.submit(get_bluetooth_stats, False)
-        f_aud = pool.submit(get_audio_stats, False)
-        f_pprof = pool.submit(get_power_profile)
-        snap: dict[str, Any] = {
-            "ts": time.time(),
-            "wifi": f_wifi.result(),
-            "bt": f_bt.result(),
-            "audio": f_aud.result(),
-            "power_profile": f_pprof.result(),
-        }
+    pool = _get_snapshot_executor()
+    f_wifi = pool.submit(get_wifi_stats, False)
+    f_bt = pool.submit(get_bluetooth_stats, False)
+    f_aud = pool.submit(get_audio_stats, False)
+    f_pprof = pool.submit(get_power_profile)
+    snap: dict[str, Any] = {
+        "ts": time.time(),
+        "wifi": f_wifi.result(),
+        "bt": f_bt.result(),
+        "audio": f_aud.result(),
+        "power_profile": f_pprof.result(),
+    }
     try:
         STATE_SNAPSHOT_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = STATE_SNAPSHOT_FILE.with_suffix(".tmp")

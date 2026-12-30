@@ -59,7 +59,7 @@ def emit_status() -> None:
 
     dnd = tm.is_dnd_enabled(cfg)
     caff = tm.get_caffeine_status()
-    pomo = tm.get_pomodoro_status(notify_transition=True)
+    pomo = tm.get_pomodoro_status(notify_transition=False)
 
     segments: list[str] = []
     classes: list[str] = ["macos-cc"]

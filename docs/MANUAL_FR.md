@@ -1,6 +1,6 @@
 # Manuel d'utilisation — Centre de Contrôle macOS pour Waybar
 
-Version **1.8.2**
+Version **1.8.6**
 
 ---
 
@@ -83,10 +83,19 @@ Géré par le daemon léger `macos-cc-automator.service` (0 % CPU au repos) :
 ## 3. Fichiers de configuration & dépannage
 
 * Configuration utilisateur : `~/.config/macos-control-center/config.json`
-* Journaux du daemon d’automatisation :
+* Mode développement / liens symboliques (`src/*.py` liés directement dans `~/.local/share/macos-control-center/`) :
   ```bash
-  journalctl --user -u macos-cc-automator.service -n 50 -f
+  ./install.sh --dev
   ```
+* Journaux des daemons (`macos-cc-automator.service` et `macos-cc-ui.service`) :
+  ```bash
+  journalctl --user -u macos-cc-automator.service -u macos-cc-ui.service -n 50 -f
+  ```
+* Optimisations batterie actives depuis **v1.8.6** :
+  * Daemon UI résident (`macos-cc-ui.service`) : **0 réveil/s au repos** (`signal.set_wakeup_fd` + `QSocketNotifier` à la place d'un timer 1 Hz).
+  * Rafraîchissement de l'UI filtré par onglet actif et `ThreadPoolExecutor` réutilisables.
+  * Cache `load_config()` par `st_mtime_ns` (évite de relire/reparser le JSON inchangé).
+  * Notifications Pomodoro centralisées dans `macos-cc-automator.service` et relance automatique de `udevadm monitor`.
 * Tester le JSON envoyé à Waybar :
   ```bash
   ~/.local/bin/macos-cc-waybar status | jq .

@@ -1,6 +1,6 @@
 # User Manual — macOS Control Center for Waybar
 
-Version **1.8.2**
+Version **1.8.6**
 
 ---
 
@@ -78,10 +78,19 @@ Powered by the event-driven `macos-cc-automator.service` user daemon (0% idle CP
 ## 3. Configuration & Troubleshooting
 
 * Config file: `~/.config/macos-control-center/config.json`
-* Automator daemon logs:
+* Development / symlink install mode (`src/*.py` linked directly into `~/.local/share/macos-control-center/`):
   ```bash
-  journalctl --user -u macos-cc-automator.service -n 50 -f
+  ./install.sh --dev
   ```
+* Daemon logs (`macos-cc-automator.service` and `macos-cc-ui.service`):
+  ```bash
+  journalctl --user -u macos-cc-automator.service -u macos-cc-ui.service -n 50 -f
+  ```
+* Battery & reliability optimizations since **v1.8.6**:
+  * Resident UI daemon (`macos-cc-ui.service`): **0 wakeups/s at idle** (`signal.set_wakeup_fd` + `QSocketNotifier` instead of a 1 Hz timer).
+  * Tab-aware UI refresh filtering and reusable `ThreadPoolExecutor` instances.
+  * `load_config()` cached by `st_mtime_ns` to avoid reparsing unchanged JSON.
+  * Centralized Pomodoro transition notifications in `macos-cc-automator.service` and resilient `udevadm monitor` auto-restart.
 * Inspect Waybar JSON output:
   ```bash
   ~/.local/bin/macos-cc-waybar status | jq .
