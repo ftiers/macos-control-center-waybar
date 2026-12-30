@@ -82,6 +82,7 @@ from PyQt6.QtWidgets import (
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import i18n
+import layer_shell
 import telemetry as tm
 import updater
 
@@ -133,6 +134,9 @@ class ControlCenterWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setFixedWidth(560)
+        self._layer_shell_active = layer_shell.attach_panel(
+            self, position=layer_shell.detect_waybar_position(tm.WAYBAR_CFG)
+        )
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
@@ -2517,6 +2521,7 @@ def main() -> None:
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(f"{os.getpid()}\n", encoding="utf-8")
 
+    layer_shell.enable_layer_shell()
     app = QApplication(sys.argv)
     app.setApplicationName("macos-control-center")
     app.setDesktopFileName("macos-control-center")
