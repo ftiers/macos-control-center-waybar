@@ -61,7 +61,7 @@ def emit_status() -> None:
     dnd = tm.is_dnd_enabled(cfg)
     caff = tm.get_caffeine_status()
     pomo = tm.get_pomodoro_status(notify_transition=False)
-    upd = updater.get_cached_update_status(tm.APP_VERSION)
+    upd = updater.get_cached_update_status(tm.APP_VERSION, tm.APP_BUILD)
     update_avail = bool(upd.get("update_available", False))
 
     segments: list[str] = []
@@ -209,8 +209,10 @@ def emit_status() -> None:
         ph_lbl = tr("pomo_focus") if pomo["phase"] == "focus" else (tr("pomo_long") if pomo["phase"] == "long" else tr("pomo_break"))
         tip_lines.append(f" {ph_lbl} : {mm:02d}:{ss:02d} (#{pomo['completed']})")
     if update_avail:
+        cur_lbl = updater.format_ver_build(tm.APP_VERSION, tm.APP_BUILD)
+        lat_lbl = updater.format_ver_build(str(upd.get("latest", "")), str(upd.get("latest_build", "")))
         tip_lines.append(
-            f"<span foreground=\"#ff453a\"><b>⬆ {html.escape(tr('upd_available', cur=tm.APP_VERSION, latest=upd['latest']), quote=False)}</b></span>"
+            f"<span foreground=\"#ff453a\"><b>⬆ {html.escape(tr('upd_available', cur=cur_lbl, latest=lat_lbl), quote=False)}</b></span>"
         )
     tip_lines.append("")
     tip_lines.append(tr("wb_click_left"))

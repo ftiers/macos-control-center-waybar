@@ -26,7 +26,7 @@ def update_check_loop() -> None:
     time.sleep(20.0)
     while True:
         try:
-            res = updater.check_for_updates(tm.APP_VERSION, force=False)
+            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=False)
             if res.get("update_available"):
                 tm.refresh_waybar()
         except Exception:

@@ -123,7 +123,7 @@ class ControlCenterWindow(QWidget):
         self.bt_scan_ready.connect(self._on_bt_scan_ready)
         self.update_status_ready.connect(self._apply_update_status)
         self.update_install_done.connect(self._on_update_install_done)
-        self._latest_update_info: dict[str, Any] = updater.get_cached_update_status(tm.APP_VERSION)
+        self._latest_update_info: dict[str, Any] = updater.get_cached_update_status(tm.APP_VERSION, tm.APP_BUILD)
 
         self.setWindowTitle(self.t("app_title"))
         self.setWindowFlags(
@@ -1520,7 +1520,7 @@ class ControlCenterWindow(QWidget):
         self.btn_upd_check.setEnabled(False)
 
         def _work() -> None:
-            res = updater.check_for_updates(tm.APP_VERSION, force=True)
+            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=True)
             tm.refresh_waybar()
             self.update_status_ready.emit(res)
 
@@ -1529,10 +1529,13 @@ class ControlCenterWindow(QWidget):
     def _apply_update_status(self, res: dict[str, Any]) -> None:
         self._latest_update_info = dict(res)
         self.btn_upd_check.setEnabled(True)
+        cur_lbl = updater.format_ver_build(tm.APP_VERSION, tm.APP_BUILD)
         if res.get("update_available"):
             latest = str(res.get("latest", ""))
+            latest_build = str(res.get("latest_build", ""))
+            lat_lbl = updater.format_ver_build(latest, latest_build)
             self.lbl_upd_status.setText(
-                f'<span style="color:#ff453a; font-weight:600;">⬆ {self.t("upd_available", cur=tm.APP_VERSION, latest=latest)}</span>'
+                f'<span style="color:#ff453a; font-weight:600;">⬆ {self.t("upd_available", cur=cur_lbl, latest=lat_lbl)}</span>'
             )
             self.btn_upd_install.setText(self.t("upd_btn_install", ver=latest))
             self.btn_upd_install.setVisible(True)
@@ -1540,19 +1543,22 @@ class ControlCenterWindow(QWidget):
             self.lbl_upd_status.setText(self.t("upd_error", err=str(res["error"])[:80]))
             self.btn_upd_install.setVisible(False)
         else:
-            self.lbl_upd_status.setText(self.t("upd_up_to_date", ver=tm.APP_VERSION))
+            self.lbl_upd_status.setText(self.t("upd_up_to_date", ver=cur_lbl))
             self.btn_upd_install.setVisible(False)
 
     def _on_install_update(self) -> None:
         info = self._latest_update_info
         latest = str(info.get("latest", ""))
+        latest_build = str(info.get("latest_build", ""))
         tag = str(info.get("tag", f"v{latest}"))
         if not info.get("update_available") or not latest:
             return
+        cur_lbl = updater.format_ver_build(tm.APP_VERSION, tm.APP_BUILD)
+        lat_lbl = updater.format_ver_build(latest, latest_build)
         reply = QMessageBox.question(
             self,
             self.t("upd_confirm_title"),
-            self.t("upd_confirm_body", cur=tm.APP_VERSION, latest=latest),
+            self.t("upd_confirm_body", cur=cur_lbl, latest=lat_lbl),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

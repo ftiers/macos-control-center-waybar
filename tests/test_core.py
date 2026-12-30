@@ -140,25 +140,44 @@ class TestUpdater(unittest.TestCase):
     def test_version_parse_and_compare(self) -> None:
         self.assertEqual(updater.parse_version("v1.8.7"), (1, 8, 7))
         self.assertEqual(updater.parse_version("1.10"), (1, 10))
+        self.assertEqual(updater.parse_build("2026.12.30-r24"), (2026, 12, 30, 24))
         self.assertTrue(updater.is_newer_version("v1.8.7", "1.8.6"))
         self.assertTrue(updater.is_newer_version("1.10.0", "1.8.7"))
         self.assertFalse(updater.is_newer_version("v1.8.7", "1.8.7"))
         self.assertFalse(updater.is_newer_version("v1.8.6", "1.8.7"))
 
+    def test_version_and_build_compare(self) -> None:
+        # Même version, build plus récent -> mise à jour disponible
+        self.assertTrue(updater.is_newer_release("1.8.7", "2026.12.30-r25", "1.8.7", "2026.12.30-r24"))
+        # Même version, même build -> à jour
+        self.assertFalse(updater.is_newer_release("1.8.7", "2026.12.30-r24", "1.8.7", "2026.12.30-r24"))
+        # Même version, build plus ancien -> pas de mise à jour
+        self.assertFalse(updater.is_newer_release("1.8.7", "2026.12.30-r23", "1.8.7", "2026.12.30-r24"))
+        # Version supérieure, build plus ancien -> mise à jour disponible
+        self.assertTrue(updater.is_newer_release("1.8.8", "2026.01.01-r1", "1.8.7", "2026.12.30-r24"))
+        # Extraction depuis src/telemetry.py
+        v, b = updater.parse_remote_telemetry_meta('APP_VERSION = "1.8.7"\nAPP_BUILD = "2026.12.30-r25"\n')
+        self.assertEqual((v, b), ("1.8.7", "2026.12.30-r25"))
+
     def test_cached_update_status(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             cf = Path(td) / "upd.json"
             with mock.patch.object(updater, "UPDATE_CACHE_FILE", cf):
-                st = updater.get_cached_update_status("1.8.7")
+                st = updater.get_cached_update_status("1.8.7", "2026.12.30-r24")
                 self.assertFalse(st["update_available"])
                 cf.write_text(
-                    json.dumps({"checked_ts": time.time(), "latest": "1.8.8", "tag": "v1.8.8", "update_available": True}),
+                    json.dumps({
+                        "checked_ts": time.time(),
+                        "latest": "1.8.7",
+                        "latest_build": "2026.12.30-r25",
+                        "tag": "v1.8.7",
+                        "update_available": True,
+                    }),
                     encoding="utf-8",
                 )
-                st2 = updater.get_cached_update_status("1.8.7")
+                st2 = updater.get_cached_update_status("1.8.7", "2026.12.30-r24")
                 self.assertTrue(st2["update_available"])
-                self.assertEqual(st2["tag"], "v1.8.8")
-                st3 = updater.get_cached_update_status("1.8.8")
+                st3 = updater.get_cached_update_status("1.8.7", "2026.12.30-r25")
                 self.assertFalse(st3["update_available"])
 
 

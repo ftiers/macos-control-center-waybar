@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Vérification et installation des mises à jour GitHub (stdlib uniquement)."""
+"""Vérification et installation des mises à jour GitHub (version + build, stdlib uniquement)."""
 from __future__ import annotations
 
 import json
@@ -15,6 +15,7 @@ from typing import Any
 
 GITHUB_REPO = "ftiers/macos-control-center-waybar"
 TAGS_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/tags?per_page=20"
+RAW_TELEMETRY_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/src/telemetry.py"
 UPDATE_CACHE_FILE = Path(f"/tmp/macos-cc-update-{os.getuid()}.json")
 CHECK_INTERVAL_S = 6 * 3600  # 6 heures
 
@@ -26,22 +27,59 @@ def parse_version(raw: str) -> tuple[int, ...]:
     return tuple(parts) if parts else (0,)
 
 
+def parse_build(raw: str) -> tuple[int, ...]:
+    """Convertit '2026.12.30-r24' en tuple d'entiers (2026, 12, 30, 24)."""
+    parts = [int(x) for x in re.findall(r"\d+", str(raw).strip())[:6]]
+    return tuple(parts) if parts else (0,)
+
+
+def _cmp_tuples(a: tuple[int, ...], b: tuple[int, ...]) -> int:
+    length = max(len(a), len(b))
+    ap = a + (0,) * (length - len(a))
+    bp = b + (0,) * (length - len(b))
+    return (ap > bp) - (ap < bp)
+
+
 def is_newer_version(remote: str, local: str) -> bool:
     """Retourne True si la version distante est strictement supérieure à la locale."""
-    r = parse_version(remote)
-    l = parse_version(local)
-    length = max(len(r), len(l))
-    r = r + (0,) * (length - len(r))
-    l = l + (0,) * (length - len(l))
-    return r > l
+    return _cmp_tuples(parse_version(remote), parse_version(local)) > 0
 
 
-def get_cached_update_status(current_version: str = "") -> dict[str, Any]:
+def is_newer_release(
+    remote_version: str,
+    remote_build: str,
+    local_version: str,
+    local_build: str = "",
+) -> bool:
+    """Retourne True si (remote_version, remote_build) > (local_version, local_build)."""
+    vc = _cmp_tuples(parse_version(remote_version), parse_version(local_version))
+    if vc != 0:
+        return vc > 0
+    if remote_build and local_build:
+        return _cmp_tuples(parse_build(remote_build), parse_build(local_build)) > 0
+    return False
+
+
+def format_ver_build(version: str, build: str = "") -> str:
+    """Formate '1.8.7' + '2026.12.30-r24' -> '1.8.7 (2026.12.30-r24)'."""
+    return f"{version} ({build})" if build else version
+
+
+def parse_remote_telemetry_meta(source: str) -> tuple[str, str]:
+    """Extrait (APP_VERSION, APP_BUILD) depuis le contenu de src/telemetry.py."""
+    mv = re.search(r'(?m)^APP_VERSION\s*=\s*["\']([^"\']+)["\']', source)
+    mb = re.search(r'(?m)^APP_BUILD\s*=\s*["\']([^"\']+)["\']', source)
+    return (mv.group(1).strip() if mv else "", mb.group(1).strip() if mb else "")
+
+
+def get_cached_update_status(current_version: str = "", current_build: str = "") -> dict[str, Any]:
     """Lecture instantanée du cache local (sans réseau ni fork)."""
     default: dict[str, Any] = {
         "checked_ts": 0.0,
         "current": current_version,
+        "current_build": current_build,
         "latest": current_version,
+        "latest_build": current_build,
         "tag": "",
         "update_available": False,
         "error": "",
@@ -52,15 +90,18 @@ def get_cached_update_status(current_version: str = "") -> dict[str, Any]:
         data = json.loads(UPDATE_CACHE_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             return default
-        latest = str(data.get("latest", ""))
-        if current_version and latest:
-            avail = is_newer_version(latest, current_version)
+        latest = str(data.get("latest", "")) or current_version
+        latest_build = str(data.get("latest_build", ""))
+        if current_version:
+            avail = is_newer_release(latest, latest_build, current_version, current_build)
         else:
             avail = bool(data.get("update_available", False))
         return {
             "checked_ts": float(data.get("checked_ts", 0.0)),
             "current": current_version or str(data.get("current", "")),
-            "latest": latest or current_version,
+            "current_build": current_build or str(data.get("current_build", "")),
+            "latest": latest,
+            "latest_build": latest_build,
             "tag": str(data.get("tag", "")),
             "update_available": avail,
             "error": str(data.get("error", "")),
@@ -83,52 +124,74 @@ def clear_update_cache() -> None:
         pass
 
 
-def check_for_updates(current_version: str, force: bool = False, timeout: float = 5.0) -> dict[str, Any]:
-    """Vérifie le dernier tag sur GitHub (avec cache de 6 h sauf force=True)."""
+def check_for_updates(
+    current_version: str,
+    current_build: str = "",
+    force: bool = False,
+    timeout: float = 5.0,
+) -> dict[str, Any]:
+    """Vérifie la version et le build distants sur GitHub (cache 6 h sauf force=True)."""
     now = time.time()
-    cached = get_cached_update_status(current_version)
+    cached = get_cached_update_status(current_version, current_build)
     if not force and cached["checked_ts"] > 0 and (now - cached["checked_ts"]) < CHECK_INTERVAL_S:
         return cached
 
     result: dict[str, Any] = {
         "checked_ts": now,
         "current": current_version,
+        "current_build": current_build,
         "latest": current_version,
+        "latest_build": current_build,
         "tag": "",
         "update_available": False,
         "error": "",
     }
+    headers = {"User-Agent": f"macos-control-center/{current_version}"}
+    remote_ver = ""
+    remote_build = ""
+    best_tag = ""
+
     try:
-        req = urllib.request.Request(
-            TAGS_API_URL,
-            headers={
-                "Accept": "application/vnd.github+json",
-                "User-Agent": f"macos-control-center/{current_version}",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            tags = json.loads(resp.read().decode("utf-8"))
-        if isinstance(tags, list) and tags:
-            version_tags = []
-            for item in tags:
-                if not isinstance(item, dict):
-                    continue
-                name = str(item.get("name", "")).strip()
-                if re.match(r"^v?\d+\.\d+", name):
-                    version_tags.append(name)
-            if version_tags:
-                best_tag = max(version_tags, key=parse_version)
-                latest = best_tag.lstrip("vV")
-                result["tag"] = best_tag
-                result["latest"] = latest
-                result["update_available"] = is_newer_version(latest, current_version)
+        # 1. Lecture directe de APP_VERSION et APP_BUILD sur main
+        req_raw = urllib.request.Request(RAW_TELEMETRY_URL, headers=headers)
+        with urllib.request.urlopen(req_raw, timeout=timeout) as resp:
+            remote_ver, remote_build = parse_remote_telemetry_meta(resp.read().decode("utf-8", errors="ignore"))
+
+        # 2. Tag le plus récent (utile pour l'installation via tarball hors clone git)
+        try:
+            req_tags = urllib.request.Request(
+                TAGS_API_URL,
+                headers={**headers, "Accept": "application/vnd.github+json"},
+            )
+            with urllib.request.urlopen(req_tags, timeout=timeout) as resp:
+                tags = json.loads(resp.read().decode("utf-8"))
+            if isinstance(tags, list):
+                version_tags = [
+                    str(item.get("name", "")).strip()
+                    for item in tags
+                    if isinstance(item, dict) and re.match(r"^v?\d+\.\d+", str(item.get("name", "")).strip())
+                ]
+                if version_tags:
+                    best_tag = max(version_tags, key=parse_version)
+        except Exception:
+            best_tag = ""
+
+        if not remote_ver and best_tag:
+            remote_ver = best_tag.lstrip("vV")
+        if remote_ver:
+            result["latest"] = remote_ver
+            result["latest_build"] = remote_build
+            result["tag"] = best_tag or f"v{remote_ver}"
+            result["update_available"] = is_newer_release(remote_ver, remote_build, current_version, current_build)
     except Exception as exc:
         result["error"] = str(exc)[:160]
-        # Garde le dernier résultat valide en cas d'erreur réseau transitoire
         if cached["latest"] and cached["checked_ts"] > 0:
             result["latest"] = cached["latest"]
+            result["latest_build"] = cached["latest_build"]
             result["tag"] = cached["tag"]
-            result["update_available"] = cached["update_available"]
+            result["update_available"] = is_newer_release(
+                cached["latest"], cached["latest_build"], current_version, current_build
+            )
 
     _write_cache(result)
     return result
@@ -186,10 +249,11 @@ def install_update(tag: str) -> tuple[bool, str]:
         except Exception as exc:
             return False, str(exc)[:200]
 
-    # Mode installation par copie : téléchargement de l'archive du tag GitHub
-    if not tag or not re.match(r"^v?\d+\.\d+[\w.-]*$", tag):
-        return False, "Tag de mise à jour invalide."
-    url = f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{tag}.tar.gz"
+    # Mode installation par copie : archive de la branche main ou du tag GitHub
+    if tag and re.match(r"^v?\d+\.\d+[\w.-]*$", tag):
+        url = f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{tag}.tar.gz"
+    else:
+        url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.tar.gz"
     try:
         with tempfile.TemporaryDirectory(prefix="macos-cc-upd-") as td:
             td_path = Path(td)
@@ -212,6 +276,6 @@ def install_update(tag: str) -> tuple[bool, str]:
             if res.returncode != 0:
                 return False, (res.stderr or res.stdout or "Échec de install.sh").strip()[:200]
             clear_update_cache()
-            return True, f"Mis à jour vers {tag}."
+            return True, f"Mis à jour vers {tag or 'main'}."
     except Exception as exc:
         return False, str(exc)[:200]
