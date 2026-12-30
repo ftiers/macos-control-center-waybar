@@ -108,6 +108,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "language": "auto",
     "notifications_mode": "auto",
     "update_check_interval": "daily",
+    "display_tool": "auto",
     "caffeine_duration_min": 0,
     "pomodoro_enabled": False,
     "pomodoro_work_min": 25,
@@ -218,6 +219,22 @@ def load_config() -> dict[str, Any]:
         _CFG_CACHE_MTIME_NS = cur_mtime_ns
         _CFG_CACHE_DATA = copy.deepcopy(cfg)
     return cfg
+
+
+def resolve_display_tool(cfg: dict[str, Any] | None = None) -> str | None:
+    if cfg is None:
+        cfg = load_config()
+    pref = str(cfg.get("display_tool", "auto"))
+    if pref == "wdisplays":
+        order = ("wdisplays", "lxqt-config-monitor")
+    elif pref == "lxqt-config-monitor":
+        order = ("lxqt-config-monitor", "wdisplays")
+    else:
+        order = ("wdisplays", "lxqt-config-monitor")
+    for tool in order:
+        if shutil.which(tool):
+            return tool
+    return None
 
 
 def get_active_lang(cfg: dict[str, Any] | None = None) -> str:

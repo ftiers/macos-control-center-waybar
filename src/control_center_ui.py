@@ -342,7 +342,7 @@ class ControlCenterWindow(QWidget):
         btn_mon.setProperty("class", "IconSmall")
         btn_mon.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_mon.setToolTip(self.t("tip_monitors"))
-        btn_mon.clicked.connect(lambda: self._launch(["lxqt-config-monitor"]))
+        btn_mon.clicked.connect(self._launch_display_tool)
 
         d_hdr.addWidget(self.lbl_disp_title)
         d_hdr.addStretch()
@@ -746,7 +746,7 @@ class ControlCenterWindow(QWidget):
             (self.t("tool_mixer"), ["pavucontrol"]),
             (self.t("tool_bt"), ["blueman-manager"]),
             (self.t("tool_net"), ["nm-connection-editor"]),
-            (self.t("tool_disp"), ["lxqt-config-monitor"]),
+            (self.t("tool_disp"), None),
             (self.t("tool_lxqt"), ["lxqt-config"]),
             (self.t("tool_waybar"), [str(Path.home() / ".local" / "bin" / "waybar-configurator")]),
         ]
@@ -754,7 +754,10 @@ class ControlCenterWindow(QWidget):
             b = QPushButton(label)
             b.setProperty("class", "IconSmall")
             b.setCursor(Qt.CursorShape.PointingHandCursor)
-            b.clicked.connect(lambda _=False, c=cmd: self._launch(c))
+            if cmd is None:
+                b.clicked.connect(self._launch_display_tool)
+            else:
+                b.clicked.connect(lambda _=False, c=cmd: self._launch(c))
             tl.addWidget(b)
         lay.addWidget(c_tools)
 
@@ -1303,6 +1306,20 @@ class ControlCenterWindow(QWidget):
         self.chk_pomodoro = QCheckBox(self.t("cfg_pomodoro"))
         self.chk_pomodoro.setChecked(bool(self.cfg.get("pomodoro_enabled", False)))
         ol.addWidget(self.chk_pomodoro, 4, 1)
+
+        row_disp_tool = QHBoxLayout()
+        row_disp_tool.addWidget(QLabel(self.t("cfg_display_tool")))
+        self.combo_display_tool = QComboBox()
+        for val, tkey in [
+            ("auto", "cfg_display_auto"),
+            ("wdisplays", "cfg_display_wdisplays"),
+            ("lxqt-config-monitor", "cfg_display_lxqt"),
+        ]:
+            self.combo_display_tool.addItem(self.t(tkey), val)
+        idx_dt = self.combo_display_tool.findData(str(self.cfg.get("display_tool", "auto")))
+        self.combo_display_tool.setCurrentIndex(idx_dt if idx_dt >= 0 else 0)
+        row_disp_tool.addWidget(self.combo_display_tool, 1)
+        ol.addLayout(row_disp_tool, 5, 0, 1, 2)
         lay.addWidget(c_opt)
 
         foot = QHBoxLayout()
@@ -1622,6 +1639,11 @@ class ControlCenterWindow(QWidget):
     def _launch(self, cmd: list[str]) -> None:
         if shutil.which(cmd[0]) or os.path.exists(cmd[0]):
             subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def _launch_display_tool(self) -> None:
+        tool = tm.resolve_display_tool(self.cfg)
+        if tool:
+            self._launch([tool])
 
     def _run_bg(self, fn, after_delay_ms: int = 350) -> None:
         def runner():
@@ -2452,6 +2474,7 @@ class ControlCenterWindow(QWidget):
         self.cfg["notifications_mode"] = str(self.combo_notif.currentData() or "auto")
         self.cfg["caffeine_duration_min"] = int(self.combo_caff_dur.currentData() or 0)
         self.cfg["pomodoro_enabled"] = self.chk_pomodoro.isChecked()
+        self.cfg["display_tool"] = str(self.combo_display_tool.currentData() or "auto")
 
         tm.save_config(self.cfg)
         if self.cfg["unified_waybar"] != prev_unified or self.cfg["refresh_interval"] != prev_interval:
