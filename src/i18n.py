@@ -210,6 +210,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_confirm_body": "Voulez-vous télécharger et installer la version v{latest} (actuelle : v{cur}) ?\nL'application sera redémarrée.",
         "upd_error": "Erreur de mise à jour : {err}",
         "upd_done": "Mise à jour vers v{ver} installée. Redémarrage…",
+        "upd_freq_daily": "Chaque jour",
+        "upd_freq_weekly": "Chaque semaine",
+        "upd_freq_monthly": "Chaque mois",
         "about_manual_title": "  Manuel d'utilisation rapide",
         "about_manual_left": (
             "<b>Barre Waybar & Raccourcis</b><br>"
@@ -497,6 +500,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_confirm_body": "Do you want to download and install version v{latest} (current: v{cur})?\nThe application will restart.",
         "upd_error": "Update error: {err}",
         "upd_done": "Updated to v{ver}. Restarting…",
+        "upd_freq_daily": "Daily",
+        "upd_freq_weekly": "Weekly",
+        "upd_freq_monthly": "Monthly",
         "about_manual_title": "  Quick User Manual",
         "about_manual_left": (
             "<b>Waybar &amp; Shortcuts</b><br>"
@@ -784,6 +790,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_confirm_body": "¿Desea descargar e instalar la versión v{latest} (actual: v{cur})?\nLa aplicación se reiniciará.",
         "upd_error": "Error de actualización: {err}",
         "upd_done": "Actualizado a v{ver}. Reiniciando…",
+        "upd_freq_daily": "Cada día",
+        "upd_freq_weekly": "Cada semana",
+        "upd_freq_monthly": "Cada mes",
         "about_manual_title": "  Manual rápido de uso",
         "about_manual_left": (
             "<b>Waybar y Atajos</b><br>"
@@ -1071,6 +1080,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_confirm_body": "Möchten Sie Version v{latest} herunterladen und installieren (aktuell: v{cur})?\nDie Anwendung wird neu gestartet.",
         "upd_error": "Update-Fehler: {err}",
         "upd_done": "Auf v{ver} aktualisiert. Neustart…",
+        "upd_freq_daily": "Täglich",
+        "upd_freq_weekly": "Wöchentlich",
+        "upd_freq_monthly": "Monatlich",
         "about_manual_title": "  Kurzanleitung",
         "about_manual_left": (
             "<b>Waybar &amp; Steuerung</b><br>"
@@ -1358,6 +1370,9 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_confirm_body": "Vuoi scaricare e installare la versione v{latest} (attuale: v{cur})?\nL'applicazione verrà riavviata.",
         "upd_error": "Errore di aggiornamento: {err}",
         "upd_done": "Aggiornato a v{ver}. Riavvio…",
+        "upd_freq_daily": "Ogni giorno",
+        "upd_freq_weekly": "Ogni settimana",
+        "upd_freq_monthly": "Ogni mese",
         "about_manual_title": "  Guida rapida",
         "about_manual_left": (
             "<b>Waybar e Scorciatoie</b><br>"

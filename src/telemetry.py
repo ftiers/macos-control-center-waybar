@@ -20,7 +20,7 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
 APP_VERSION = "1.8.7"
-APP_BUILD = "2026.12.30-r25"
+APP_BUILD = "2026.12.30-r26"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -107,6 +107,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "unified_waybar": True,
     "language": "auto",
     "notifications_mode": "auto",
+    "update_check_interval": "daily",
     "caffeine_duration_min": 0,
     "pomodoro_enabled": False,
     "pomodoro_work_min": 25,

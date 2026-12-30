@@ -22,11 +22,13 @@ import updater
 
 
 def update_check_loop() -> None:
-    """Vérifie périodiquement (toutes les 6 h) les mises à jour GitHub en arrière-plan."""
+    """Vérifie périodiquement les mises à jour GitHub selon la fréquence configurée (jour/semaine/mois)."""
     time.sleep(20.0)
     while True:
         try:
-            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=False)
+            cfg = tm.load_config()
+            interval_s = updater.get_interval_seconds(cfg.get("update_check_interval", "daily"))
+            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=False, interval_s=interval_s)
             if res.get("update_available"):
                 tm.refresh_waybar()
         except Exception:

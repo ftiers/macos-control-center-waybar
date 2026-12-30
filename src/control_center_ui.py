@@ -1375,6 +1375,18 @@ class ControlCenterWindow(QWidget):
         self.btn_upd_install.setVisible(False)
         upd_row.addWidget(self.btn_upd_check)
         upd_row.addWidget(self.btn_upd_install)
+        self.combo_upd_freq = QComboBox()
+        for key, lbl_key in (
+            ("daily", "upd_freq_daily"),
+            ("weekly", "upd_freq_weekly"),
+            ("monthly", "upd_freq_monthly"),
+        ):
+            self.combo_upd_freq.addItem(self.t(lbl_key), key)
+        cur_freq = str(self.cfg.get("update_check_interval", "daily"))
+        idx_freq = self.combo_upd_freq.findData(cur_freq)
+        self.combo_upd_freq.setCurrentIndex(idx_freq if idx_freq >= 0 else 0)
+        self.combo_upd_freq.currentIndexChanged.connect(self._on_update_freq_changed)
+        upd_row.addWidget(self.combo_upd_freq)
         upd_row.addStretch()
         vl.addLayout(upd_row)
         self._apply_update_status(self._latest_update_info)
@@ -1514,6 +1526,11 @@ class ControlCenterWindow(QWidget):
             return
         if not self.isActiveWindow():
             self.close()
+
+    def _on_update_freq_changed(self) -> None:
+        freq = str(self.combo_upd_freq.currentData() or "daily")
+        self.cfg["update_check_interval"] = freq
+        tm.save_config(self.cfg)
 
     def _on_check_updates(self) -> None:
         self.lbl_upd_status.setText(self.t("upd_checking"))

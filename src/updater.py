@@ -17,7 +17,17 @@ GITHUB_REPO = "ftiers/macos-control-center-waybar"
 TAGS_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/tags?per_page=20"
 RAW_TELEMETRY_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/src/telemetry.py"
 UPDATE_CACHE_FILE = Path(f"/tmp/macos-cc-update-{os.getuid()}.json")
-CHECK_INTERVAL_S = 6 * 3600  # 6 heures
+UPDATE_INTERVALS_S: dict[str, int] = {
+    "daily": 24 * 3600,
+    "weekly": 7 * 24 * 3600,
+    "monthly": 30 * 24 * 3600,
+}
+CHECK_INTERVAL_S = UPDATE_INTERVALS_S["daily"]
+
+
+def get_interval_seconds(freq: str | None) -> int:
+    """Retourne l'intervalle en secondes pour 'daily', 'weekly' ou 'monthly' (défaut: daily)."""
+    return UPDATE_INTERVALS_S.get(str(freq or "daily"), CHECK_INTERVAL_S)
 
 
 def parse_version(raw: str) -> tuple[int, ...]:
@@ -128,12 +138,14 @@ def check_for_updates(
     current_version: str,
     current_build: str = "",
     force: bool = False,
+    interval_s: int | None = None,
     timeout: float = 5.0,
 ) -> dict[str, Any]:
-    """Vérifie la version et le build distants sur GitHub (cache 6 h sauf force=True)."""
+    """Vérifie la version et le build distants sur GitHub selon interval_s (défaut: 1 jour)."""
     now = time.time()
+    ttl = CHECK_INTERVAL_S if interval_s is None else max(60, int(interval_s))
     cached = get_cached_update_status(current_version, current_build)
-    if not force and cached["checked_ts"] > 0 and (now - cached["checked_ts"]) < CHECK_INTERVAL_S:
+    if not force and cached["checked_ts"] > 0 and (now - cached["checked_ts"]) < ttl:
         return cached
 
     result: dict[str, Any] = {
