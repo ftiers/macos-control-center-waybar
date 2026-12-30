@@ -74,14 +74,10 @@ def emit_status() -> None:
         else:
             segments.append(span("", "#98989d"))
 
-    # Bluetooth
+    # Bluetooth (icône distincte si connecté vs non connecté / éteint)
     if items.get("bluetooth", True):
-        if not bt["powered"]:
-            segments.append(span("", "#6e6e73"))
-        elif bt["connected"]:
-            segments.append(span("", "#0a84ff", bold=True))
-        else:
-            segments.append(span("", "#d1d1d6"))
+        bt_icon, bt_col, bt_bold = tm.bluetooth_icon_and_color(bt["powered"], bt["connected"])
+        segments.append(span(bt_icon, bt_col, bold=bt_bold))
 
     # Luminosité (icône + couleur dynamiques selon le % réel)
     if items.get("brightness", True) and bri["available"]:

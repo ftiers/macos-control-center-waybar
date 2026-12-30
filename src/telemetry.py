@@ -20,13 +20,17 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
 APP_VERSION = "1.8.6"
-APP_BUILD = "2026.12.30-r22"
+APP_BUILD = "2026.12.30-r23"
 APP_DEVELOPER = "François Tiers"
 APP_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(APP_DIR))
 import i18n
-from telemetry_icons import brightness_icon_and_color, volume_icon_and_color  # noqa: F401
+from telemetry_icons import (  # noqa: F401
+    bluetooth_icon_and_color,
+    brightness_icon_and_color,
+    volume_icon_and_color,
+)
 
 CONFIG_DIR = Path.home() / ".config" / "macos-control-center"
 CONFIG_FILE = CONFIG_DIR / "config.json"

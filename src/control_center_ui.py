@@ -9,16 +9,51 @@
 """
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import os
+import socket
+import sys
+
+SOCK_PATH = f"/run/user/{os.getuid()}/macos-control-center.sock"
+
+
+def _send_to_existing_instance(open_settings: bool = False) -> bool:
+    """Envoie 'toggle' ou 'settings' instantanément au daemon UI via socket UNIX (< 1 ms)."""
+    if not os.path.exists(SOCK_PATH):
+        return False
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.settimeout(0.6)
+        s.connect(SOCK_PATH)
+        s.sendall(b"settings\n" if open_settings else b"toggle\n")
+        s.close()
+        return True
+    except (ConnectionRefusedError, FileNotFoundError):
+        try:
+            os.unlink(SOCK_PATH)
+        except OSError:
+            pass
+        return False
+    except Exception:
+        return False
+
+
+# Fast-path IPC avant TOUT import lourd (stdlib étendue, PyQt6, telemetry) : ~8x plus rapide au clic
+if __name__ == "__main__":
+    _cli_args = sys.argv[1:]
+    if ("--toggle" in _cli_args or "--settings" in _cli_args) and _send_to_existing_instance(
+        open_settings=("--settings" in _cli_args)
+    ):
+        raise SystemExit(0)
+
+from concurrent.futures import ThreadPoolExecutor
 import shutil
 import signal
-import socket
 import subprocess
-import sys
 import threading
 from pathlib import Path
 from typing import Any
+
+PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
 
 from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QKeyEvent
@@ -48,9 +83,6 @@ from PyQt6.QtWidgets import (
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import i18n
 import telemetry as tm
-
-PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
-SOCK_PATH = f"/run/user/{os.getuid()}/macos-control-center.sock"
 
 from ui_style import QSS, AutoHeightStack
 
@@ -2317,25 +2349,6 @@ class ControlCenterWindow(QWidget):
             timeout_ms=3000,
             cfg=self.cfg,
         )
-
-
-def _send_to_existing_instance(open_settings: bool = False) -> bool:
-    """Envoie 'toggle' ou 'settings' instantanément au daemon UI via socket UNIX (< 1 ms)."""
-    if not Path(SOCK_PATH).exists():
-        return False
-    try:
-        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        s.settimeout(0.6)
-        s.connect(SOCK_PATH)
-        s.sendall(b"settings\n" if open_settings else b"toggle\n")
-        s.close()
-        return True
-    except Exception:
-        try:
-            Path(SOCK_PATH).unlink(missing_ok=True)
-        except Exception:
-            pass
-        return False
 
 
 def main() -> None:

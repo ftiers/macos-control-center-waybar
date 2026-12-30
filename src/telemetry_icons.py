@@ -14,6 +14,20 @@ def brightness_icon_and_color(pct: int) -> tuple[str, str]:
     return "", "#ffd60a"
 
 
+def bluetooth_icon_and_color(powered: bool, connected: bool) -> tuple[str, str, bool]:
+    """Retourne (icône FA6, couleur hex, bold) selon l'état Bluetooth.
+
+    - Éteint : fa-bluetooth-b () gris foncé
+    - Allumé non connecté : fa-bluetooth-b () gris clair
+    - Connecté : fa-bluetooth badge () bleu gras
+    """
+    if not powered:
+        return "", "#6e6e73", False
+    if connected:
+        return "", "#0a84ff", True
+    return "", "#d1d1d6", False
+
+
 def volume_icon_and_color(vol: int, muted: bool) -> tuple[str, str]:
     """Retourne (icône FA6, couleur hex) selon le % réel du volume et l'état muet."""
     if muted:
