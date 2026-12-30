@@ -726,8 +726,33 @@ def get_power_profile() -> str:
 def set_power_profile(profile: str) -> bool:
     if profile not in ("power-saver", "balanced", "performance"):
         return False
-    res = subprocess.run(["powerprofilesctl", "set", profile], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    if res.returncode == 0:
+    ok = False
+    # Appel D-Bus direct via busctl (~7 ms au lieu de ~200 ms avec powerprofilesctl)
+    if shutil.which("busctl"):
+        for svc, path in (
+            ("org.freedesktop.UPower.PowerProfiles", "/org/freedesktop/UPower/PowerProfiles"),
+            ("net.hadess.PowerProfiles", "/net/hadess/PowerProfiles"),
+        ):
+            res = subprocess.run(
+                ["busctl", "--system", "set-property", svc, path, svc, "ActiveProfile", "s", profile],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                check=False,
+            )
+            if res.returncode == 0:
+                ok = True
+                break
+    if not ok:
+        res = subprocess.run(
+            ["powerprofilesctl", "set", profile],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2.0,
+            check=False,
+        )
+        ok = res.returncode == 0
+    if ok:
         _cache_set("power_profile", profile)
         _patch_snapshot("power_profile", profile)
         refresh_waybar()

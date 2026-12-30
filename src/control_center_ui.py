@@ -2262,7 +2262,7 @@ class ControlCenterWindow(QWidget):
         p_states = {"power-saver": "eco", "balanced": "normal", "performance": "travel"}
         for key, btn in self.btn_pprof.items():
             self._set_prop(btn, "state", p_states[key] if key == profile else "")
-        self._run_bg(lambda: tm.set_power_profile(profile), 100)
+        self._pool.submit(tm.set_power_profile, profile)
 
     def _on_set_bmode(self, mode: str) -> None:
         for key, btn in self.btn_bmode.items():
