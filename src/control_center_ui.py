@@ -506,7 +506,7 @@ class ControlCenterWindow(QWidget):
             self.timer.start()
 
         # Pré-remplissage instantané depuis le snapshot daemon (zéro flash "…")
-        snap = tm.read_snapshot(max_age_s=10.0)
+        snap = tm.read_snapshot(max_age_s=45.0)
         if snap is not None:
             self._apply_telemetry({
                 "wifi": snap["wifi"],

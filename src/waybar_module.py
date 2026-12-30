@@ -33,7 +33,7 @@ def emit_status() -> None:
     hide_fan_zero = bool(cfg.get("hide_fan_when_zero", True))
 
     # Lecture instantanée du snapshot maintenu par macos-cc-automator (fallback parallèle si absent)
-    snap = tm.read_snapshot(max_age_s=8.0)
+    snap = tm.read_snapshot(max_age_s=45.0)
     if snap is not None:
         wifi = snap["wifi"]
         bt = snap["bt"]

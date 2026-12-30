@@ -21,14 +21,14 @@ import telemetry as tm
 
 
 def snapshot_loop() -> None:
-    """Maintient /run/user/$UID/macos-cc-state.json frais en permanence."""
+    """Maintient /run/user/$UID/macos-cc-state.json frais avec un faible impact batterie."""
     while True:
         try:
             tm.write_snapshot()
             tm.get_pomodoro_status(notify_transition=True)
         except Exception:
             pass
-        time.sleep(2.5)
+        time.sleep(15.0)
 
 
 def watch_bt_audio_loop() -> None:

@@ -664,7 +664,7 @@ def set_battery_mode(mode: str) -> bool:
 # ---------------------------------------------------------------------------
 
 def get_power_profile() -> str:
-    cached = _cache_get("power_profile", 6.0)
+    cached = _cache_get("power_profile", 60.0)
     if isinstance(cached, str):
         return cached
     val = ""
@@ -1238,7 +1238,7 @@ def get_saved_wifi_ssids() -> set[str]:
 
 def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict[str, Any]:
     if not include_networks and not rescan:
-        cached = _cache_get("wifi_summary", 4.0)
+        cached = _cache_get("wifi_summary", 30.0)
         if isinstance(cached, dict):
             return cached
     radio = run_cmd(["nmcli", "radio", "wifi"], timeout=1.5).strip().lower()
@@ -1339,7 +1339,7 @@ def get_bt_device_battery(mac: str) -> int | None:
 
 def get_bluetooth_stats(include_devices: bool = False) -> dict[str, Any]:
     if not include_devices:
-        cached = _cache_get("bt_summary", 6.0)
+        cached = _cache_get("bt_summary", 30.0)
         if isinstance(cached, dict):
             return cached
     show = run_cmd(["bluetoothctl", "show"], timeout=1.5)
@@ -1737,7 +1737,7 @@ def media_action(action: str) -> None:
 # SNAPSHOT RAPIDE EN MÉMOIRE (/run/user/$UID/macos-cc-state.json)
 # ---------------------------------------------------------------------------
 
-def read_snapshot(max_age_s: float = 8.0) -> dict[str, Any] | None:
+def read_snapshot(max_age_s: float = 45.0) -> dict[str, Any] | None:
     try:
         if not STATE_SNAPSHOT_FILE.is_file():
             return None
