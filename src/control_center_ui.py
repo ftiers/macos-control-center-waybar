@@ -56,13 +56,13 @@ from typing import Any
 
 PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
 
-from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QPoint, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QKeyEvent
 from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
+    QComboBox as _QtComboBox,
     QDialog,
     QFrame,
     QGridLayout,
@@ -70,6 +70,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMenu,
     QMessageBox,
     QProgressBar,
@@ -91,6 +92,138 @@ import updater
 
 from ui_style import QSS, AutoHeightStack
 
+
+class QComboBox(_QtComboBox):
+    """QComboBox dont la liste déroulante reste ancrée dans la fenêtre parente.
+
+    Sous Wayland avec LayerShellQt::Shell::useLayerShell(), les popups natifs
+    Qt.Popup deviennent des surfaces zwlr_layer_surface_v1 plein écran
+    (set_anchor=15, set_size=0x0). Cette sous-classe affiche un overlay enfant
+    QListWidget directement dans la fenêtre principale.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._overlay: QListWidget | None = None
+        self._app_filter_installed = False
+
+    def is_popup_open(self) -> bool:
+        return self._overlay is not None and self._overlay.isVisible()
+
+    def showPopup(self) -> None:
+        if self.count() == 0:
+            return
+        host = self.window()
+        if host is None or host is self or not host.isVisible():
+            super().showPopup()
+            return
+
+        # Ferme un éventuel autre overlay déjà ouvert dans la même fenêtre
+        for other in host.findChildren(QComboBox):
+            if other is not self and other.is_popup_open():
+                other.hidePopup()
+
+        self.hidePopup()
+        lw = QListWidget(host)
+        lw.setObjectName("ComboOverlayPopup")
+        lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lw.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        lw.setMouseTracking(True)
+        lw.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for i in range(self.count()):
+            lw.addItem(self.itemText(i))
+        cur = self.currentIndex()
+        if 0 <= cur < lw.count():
+            lw.setCurrentRow(cur)
+
+        margin = 6
+        fm = lw.fontMetrics()
+        max_text_w = max((fm.horizontalAdvance(self.itemText(i)) for i in range(self.count())), default=80)
+        desired_w = min(max_text_w + 36, max(120, host.width() - 2 * margin))
+        popup_w = max(min(self.width(), max_text_w + 56), desired_w)
+        popup_w = min(popup_w, max(120, host.width() - 2 * margin))
+        row_h = max(34, fm.height() + 18)
+        frame_pad = 14
+        min_rows = min(self.count(), 2)
+        min_h = min_rows * row_h + frame_pad
+        desired_h = min(self.count() * row_h + frame_pad, 240)
+
+        top_left = self.mapTo(host, QPoint(0, 0))
+        space_below = host.height() - (top_left.y() + self.height()) - margin - 3
+        space_above = top_left.y() - margin - 3
+
+        if space_below >= min_h and (space_below >= desired_h or space_below >= space_above):
+            popup_h = min(desired_h, space_below)
+            y = top_left.y() + self.height() + 3
+        elif space_above >= min_h:
+            popup_h = min(desired_h, space_above)
+            y = max(margin, top_left.y() - popup_h - 3)
+        elif space_below >= space_above:
+            popup_h = min(desired_h, max(min_h, space_below))
+            y = max(margin, min(top_left.y() + self.height() + 3, host.height() - popup_h - margin))
+        else:
+            popup_h = min(desired_h, max(min_h, space_above))
+            y = max(margin, top_left.y() - popup_h - 3)
+
+        x = min(max(margin, top_left.x()), max(margin, host.width() - popup_w - margin))
+        y = min(max(margin, y), max(margin, host.height() - popup_h - margin))
+
+        lw.setGeometry(x, y, popup_w, popup_h)
+        lw.itemClicked.connect(self._on_overlay_item_clicked)
+        lw.show()
+        lw.raise_()
+        lw.setFocus()
+        self._overlay = lw
+
+        app = QApplication.instance()
+        if app is not None and not self._app_filter_installed:
+            app.installEventFilter(self)
+            self._app_filter_installed = True
+
+    def _on_overlay_item_clicked(self, item) -> None:
+        lw = self._overlay
+        if lw is None:
+            return
+        idx = lw.row(item)
+        self.hidePopup()
+        if 0 <= idx < self.count():
+            self.setCurrentIndex(idx)
+            self.activated.emit(idx)
+
+    def hidePopup(self) -> None:
+        app = QApplication.instance()
+        if app is not None and self._app_filter_installed:
+            app.removeEventFilter(self)
+            self._app_filter_installed = False
+        if self._overlay is not None:
+            lw = self._overlay
+            self._overlay = None
+            lw.hide()
+            lw.deleteLater()
+        super().hidePopup()
+
+    def eventFilter(self, obj, event) -> bool:
+        lw = self._overlay
+        if lw is not None and lw.isVisible():
+            et = event.type()
+            if et == QEvent.Type.KeyPress:
+                key = event.key()
+                if key == Qt.Key.Key_Escape:
+                    self.hidePopup()
+                    return True
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    row = lw.currentRow()
+                    self.hidePopup()
+                    if 0 <= row < self.count():
+                        self.setCurrentIndex(row)
+                        self.activated.emit(row)
+                    return True
+            elif et == QEvent.Type.MouseButtonPress:
+                if isinstance(obj, QWidget):
+                    if obj is not lw and not lw.isAncestorOf(obj) and obj is not self and not self.isAncestorOf(obj):
+                        self.hidePopup()
+        return super().eventFilter(obj, event)
+
 class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
     bt_scan_ready = pyqtSignal(list)
@@ -106,7 +239,6 @@ class ControlCenterWindow(QWidget):
         self._busy_refresh = False
         self._closing = False
         self._was_active = False
-        self._pointer_inside = False
         self._shown_at = 0.0
         self._pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="macos-cc-ui")
         self._slider_dragging = False
@@ -1447,21 +1579,22 @@ class ControlCenterWindow(QWidget):
         self.lbl_upd_status.setProperty("class", "Subtle")
         self.lbl_upd_status.setWordWrap(True)
         vl.addWidget(self.lbl_upd_status)
-        upd_row = QHBoxLayout()
-        upd_row.setSpacing(6)
+        upd_col = QVBoxLayout()
+        upd_col.setSpacing(6)
         self.btn_upd_check = QPushButton(self.t("upd_btn_check"))
         self.btn_upd_check.setProperty("class", "IconSmall")
         self.btn_upd_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_upd_check.setMaximumWidth(180)
         self.btn_upd_check.clicked.connect(self._on_check_updates)
         self.btn_upd_install = QPushButton("")
         self.btn_upd_install.setProperty("class", "IconSmall")
         self.btn_upd_install.setStyleSheet("background-color:#ff453a; color:#ffffff; font-weight:600;")
         self.btn_upd_install.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_upd_install.setMaximumWidth(180)
         self.btn_upd_install.clicked.connect(self._on_install_update)
         self.btn_upd_install.setVisible(False)
-        upd_row.addWidget(self.btn_upd_check)
-        upd_row.addWidget(self.btn_upd_install)
         self.combo_upd_freq = QComboBox()
+        self.combo_upd_freq.setMaximumWidth(180)
         for key, lbl_key in (
             ("daily", "upd_freq_daily"),
             ("weekly", "upd_freq_weekly"),
@@ -1472,8 +1605,8 @@ class ControlCenterWindow(QWidget):
         idx_freq = self.combo_upd_freq.findData(cur_freq)
         self.combo_upd_freq.setCurrentIndex(idx_freq if idx_freq >= 0 else 0)
         self.combo_upd_freq.currentIndexChanged.connect(self._on_update_freq_changed)
-        upd_row.addWidget(self.combo_upd_freq)
         self.combo_upd_channel = QComboBox()
+        self.combo_upd_channel.setMaximumWidth(180)
         for key, lbl_key in (
             ("production", "upd_channel_prod"),
             ("beta", "upd_channel_beta"),
@@ -1483,9 +1616,11 @@ class ControlCenterWindow(QWidget):
         idx_ch = self.combo_upd_channel.findData(cur_ch)
         self.combo_upd_channel.setCurrentIndex(idx_ch if idx_ch >= 0 else 0)
         self.combo_upd_channel.currentIndexChanged.connect(self._on_update_channel_changed)
-        upd_row.addWidget(self.combo_upd_channel)
-        upd_row.addStretch()
-        vl.addLayout(upd_row)
+        upd_col.addWidget(self.combo_upd_freq)
+        upd_col.addWidget(self.combo_upd_channel)
+        upd_col.addWidget(self.btn_upd_check)
+        upd_col.addWidget(self.btn_upd_install)
+        vl.addLayout(upd_col)
         self._apply_update_status(self._latest_update_info)
         vl.addStretch()
         top_row.addWidget(c_ver, 1)
@@ -1604,23 +1739,19 @@ class ControlCenterWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent | None) -> None:
         if event and event.key() == Qt.Key.Key_Escape:
+            open_cbs = [cb for cb in self.findChildren(QComboBox) if cb.is_popup_open()]
+            if open_cbs:
+                for cb in open_cbs:
+                    cb.hidePopup()
+                return
             self.close()
         else:
             super().keyPressEvent(event)
 
     def showEvent(self, event) -> None:
         self._was_active = False
-        self._pointer_inside = False
         self._shown_at = time.monotonic()
         super().showEvent(event)
-
-    def enterEvent(self, event) -> None:
-        self._pointer_inside = True
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:
-        self._pointer_inside = False
-        super().leaveEvent(event)
 
     def changeEvent(self, event: QEvent | None) -> None:
         if event and event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
@@ -1645,14 +1776,11 @@ class ControlCenterWindow(QWidget):
             return
         if time.monotonic() - self._shown_at < 0.35:
             return
-        if self._slider_dragging or self._pointer_inside:
+        if self._slider_dragging:
             return
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return
-        if any(
-            cb.view().isVisible()
-            for cb in (self.combo_sinks, self.combo_sources, self.combo_disp_out, self.combo_disp_mode)
-        ):
+        if any(cb.is_popup_open() or cb.view().isVisible() for cb in self.findChildren(QComboBox)):
             return
         if QApplication.activeWindow() is not None or self.isActiveWindow():
             return
