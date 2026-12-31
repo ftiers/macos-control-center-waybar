@@ -233,8 +233,28 @@ class ControlCenterTray:
         self.tray.setToolTip(build_tooltip(snap, self.cfg, upd))
 
 
+def is_waybar_module_active() -> bool:
+    """Retourne True si Waybar tourne déjà avec le module Control Center intégré."""
+    res = subprocess.run(["pgrep", "-x", "waybar"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    if res.returncode != 0:
+        return False
+    wb_cfg = tm.WAYBAR_CFG
+    if not wb_cfg.is_file():
+        return False
+    try:
+        txt = wb_cfg.read_text(encoding="utf-8", errors="ignore")
+        return any(k in txt for k in ("macos-cc-waybar", "waybar_module.py", "custom/macos-cc", "custom/control-center"))
+    except Exception:
+        return False
+
+
 def main() -> int:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
+    force = "--force" in sys.argv[1:]
+    if not force and is_waybar_module_active():
+        print("Module Waybar Control Center déjà actif : icône tray non nécessaire.", file=sys.stderr)
+        return 0
+
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
     app.setApplicationName("control-center-plugin-tray")
