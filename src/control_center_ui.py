@@ -2870,8 +2870,8 @@ def main() -> None:
 
     layer_shell.enable_layer_shell()
     app = QApplication(sys.argv)
-    app.setApplicationName("control-center-plugin")
-    app.setDesktopFileName("control-center-plugin")
+    app.setApplicationName("control-center")
+    app.setDesktopFileName("control-center")
     if resident:
         app.setQuitOnLastWindowClosed(False)
 

@@ -42,7 +42,7 @@ def resolve_lang(cfg_lang: str | None = None) -> str:
 
 STRINGS: dict[str, dict[str, str]] = {
     "fr": {
-        "app_title": "Centre de Contrôle macOS",
+        "app_title": "Centre de Contrôle nEVOLYS",
         "tab_control": " Contrôle",
         "tab_system": " Système",
         "tab_auto": " Auto",
@@ -338,7 +338,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "pomo_notif_break": "Pause terminée — retour au Focus !",
     },
     "en": {
-        "app_title": "macOS Control Center",
+        "app_title": "nEVOLYS Control Center",
         "tab_control": " Control",
         "tab_system": " System",
         "tab_auto": " Auto",
@@ -634,7 +634,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "pomo_notif_break": "Break is over — back to Focus!",
     },
     "es": {
-        "app_title": "Centro de Control macOS",
+        "app_title": "Centro de Control nEVOLYS",
         "tab_control": " Control",
         "tab_system": " Sistema",
         "tab_auto": " Auto",
@@ -930,7 +930,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "pomo_notif_break": "Descanso terminado — ¡vuelve al enfoque!",
     },
     "de": {
-        "app_title": "macOS Kontrollzentrum",
+        "app_title": "nEVOLYS Kontrollzentrum",
         "tab_control": " Steuerung",
         "tab_system": " System",
         "tab_auto": " Auto",
@@ -1226,7 +1226,7 @@ STRINGS: dict[str, dict[str, str]] = {
         "pomo_notif_break": "Pause vorbei — zurück in den Fokus!",
     },
     "it": {
-        "app_title": "Centro di Controllo macOS",
+        "app_title": "Centro di Controllo nEVOLYS",
         "tab_control": " Controllo",
         "tab_system": " Sistema",
         "tab_auto": " Auto",

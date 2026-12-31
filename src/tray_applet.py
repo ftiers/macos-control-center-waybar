@@ -29,7 +29,7 @@ def build_tooltip(
     upd: dict[str, Any] | None = None,
 ) -> str:
     """Construit un tooltip synthétique à partir du snapshot d'état."""
-    lines = ["macOS Control Center"]
+    lines = ["Centre de Contrôle nEVOLYS"]
     if isinstance(snap, dict):
         wifi = snap.get("wifi") or {}
         if wifi.get("enabled"):
@@ -129,7 +129,7 @@ class ControlCenterTray:
         self.tray.activated.connect(self._on_activated)
 
         self.menu = QMenu()
-        self.act_open = QAction("Ouvrir le Centre de contrôle", self.menu)
+        self.act_open = QAction("Ouvrir Centre de Contrôle nEVOLYS", self.menu)
         self.act_open.triggered.connect(self._toggle_panel)
         self.menu.addAction(self.act_open)
         self.menu.addSeparator()
@@ -257,7 +257,7 @@ def main() -> int:
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationName("control-center-plugin-tray")
+    app.setApplicationName("control-center-tray")
 
     if not QSystemTrayIcon.isSystemTrayAvailable():
         print("Aucun system tray (StatusNotifier) détecté dans cette session.", file=sys.stderr)

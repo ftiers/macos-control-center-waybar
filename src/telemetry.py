@@ -17,10 +17,10 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-APP_NAME = "Centre de Contrôle macOS"
+APP_NAME = "Centre de Contrôle nEVOLYS"
 APP_ID = "control-center-plugin"
 APP_VERSION = "1.8.7.1"
-APP_BUILD = "2026.12.31-r45"
+APP_BUILD = "2026.12.31-r46"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -2076,7 +2076,7 @@ def start_caffeine(minutes: int = 0, notify: bool = True) -> bool:
         [
             "systemd-inhibit",
             "--what=idle:sleep",
-            "--who=macOS Control Center",
+            "--who=Centre de Contrôle nEVOLYS",
             "--why=Caffeine mode active",
             "sleep",
             sleep_arg,

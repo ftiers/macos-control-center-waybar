@@ -123,8 +123,8 @@ ln -sf "${APP_DIR}/power_automator.py" "${BIN_DIR}/macos-cc-automator"
 cat <<EOF > "${APP_MENU_DIR}/control-center-plugin.desktop"
 [Desktop Entry]
 Type=Application
-Name=Centre de Contrôle macOS
-Name[en]=macOS Control Center
+Name=Centre de Contrôle nEVOLYS
+Name[en]=nEVOLYS Control Center
 Comment=Wi-Fi, Bluetooth, Audio/Mic, Displays, CPU/RAM/Fan & Power Automation
 Exec=${BIN_DIR}/control-center-plugin --toggle
 Icon=preferences-system
@@ -137,7 +137,7 @@ echo ""
 echo "=== [3/5] Activation du daemon d'automatisation (systemd --user) ==="
 cat <<EOF > "${SYSTEMD_USER_DIR}/macos-cc-automator.service"
 [Unit]
-Description=macOS Control Center — AC/Battery & Bluetooth Audio Automator
+Description=Centre de Contrôle nEVOLYS — AC/Battery & Bluetooth Audio Automator
 After=graphical-session.target
 
 [Service]
@@ -158,7 +158,7 @@ fi
 
 cat <<EOF > "${SYSTEMD_USER_DIR}/macos-cc-ui.service"
 [Unit]
-Description=macOS Control Center — Resident UI Daemon (instant open)
+Description=Centre de Contrôle nEVOLYS — Resident UI Daemon (instant open)
 After=graphical-session.target
 
 [Service]
