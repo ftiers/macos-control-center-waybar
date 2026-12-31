@@ -20,7 +20,7 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
 APP_VERSION = "1.8.7"
-APP_BUILD = "2026.12.31-r39"
+APP_BUILD = "2026.12.31-r40"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 

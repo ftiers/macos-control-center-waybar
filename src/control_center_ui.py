@@ -142,18 +142,27 @@ class QComboBox(_QtComboBox):
         desired_w = min(max_text_w + 36, max(120, host.width() - 2 * margin))
         popup_w = max(min(self.width(), max_text_w + 56), desired_w)
         popup_w = min(popup_w, max(120, host.width() - 2 * margin))
-        row_h = max(26, fm.height() + 10)
-        desired_h = min(self.count() * row_h + 10, 220)
+        row_h = max(34, fm.height() + 18)
+        frame_pad = 14
+        min_rows = min(self.count(), 2)
+        min_h = min_rows * row_h + frame_pad
+        desired_h = min(self.count() * row_h + frame_pad, 240)
 
         top_left = self.mapTo(host, QPoint(0, 0))
         space_below = host.height() - (top_left.y() + self.height()) - margin - 3
         space_above = top_left.y() - margin - 3
 
-        if space_below >= min(desired_h, row_h * 2 + 10) or space_below >= space_above:
-            popup_h = max(row_h + 8, min(desired_h, max(row_h + 8, space_below)))
+        if space_below >= min_h and (space_below >= desired_h or space_below >= space_above):
+            popup_h = min(desired_h, space_below)
             y = top_left.y() + self.height() + 3
+        elif space_above >= min_h:
+            popup_h = min(desired_h, space_above)
+            y = max(margin, top_left.y() - popup_h - 3)
+        elif space_below >= space_above:
+            popup_h = min(desired_h, max(min_h, space_below))
+            y = max(margin, min(top_left.y() + self.height() + 3, host.height() - popup_h - margin))
         else:
-            popup_h = max(row_h + 8, min(desired_h, max(row_h + 8, space_above)))
+            popup_h = min(desired_h, max(min_h, space_above))
             y = max(margin, top_left.y() - popup_h - 3)
 
         x = min(max(margin, top_left.x()), max(margin, host.width() - popup_w - margin))
