@@ -188,4 +188,4 @@ Un workflow hebdomadaire ([`upstream-watch.yml`](.github/workflows/upstream-watc
 
 ## 👤 Auteur & Licence
 
-Développé par **François Tiers** ([@ftiers](https://github.com/ftiers)) — distribué sous licence [MIT](LICENSE).
+Développé par **Evolys** ([@ftiers](https://github.com/ftiers)) — distribué sous licence [MIT](LICENSE).

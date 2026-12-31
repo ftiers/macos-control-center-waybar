@@ -73,6 +73,7 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSlider,
     QSpinBox,
     QStackedWidget,
@@ -242,12 +243,16 @@ class ControlCenterWindow(QWidget):
         lay.setSpacing(8)
 
         # --- Row 1 : Wi-Fi & Bluetooth ---
+        conn_group = QVBoxLayout()
+        conn_group.setContentsMargins(0, 0, 0, 0)
+        conn_group.setSpacing(0)
+
         conn_row = QHBoxLayout()
         conn_row.setSpacing(8)
 
         # Wi-Fi Card
-        wifi_card = self._make_card()
-        wl = QHBoxLayout(wifi_card)
+        self.wifi_card = self._make_card()
+        wl = QHBoxLayout(self.wifi_card)
         wl.setContentsMargins(10, 8, 10, 8)
         wl.setSpacing(8)
         self.btn_wifi = QPushButton("")
@@ -272,11 +277,11 @@ class ControlCenterWindow(QWidget):
         self.btn_wifi_expand.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_wifi_expand.clicked.connect(self._toggle_wifi_list)
         wl.addWidget(self.btn_wifi_expand)
-        conn_row.addWidget(wifi_card, 1)
+        conn_row.addWidget(self.wifi_card, 1)
 
         # Bluetooth Card
-        bt_card = self._make_card()
-        bl = QHBoxLayout(bt_card)
+        self.bt_card = self._make_card()
+        bl = QHBoxLayout(self.bt_card)
         bl.setContentsMargins(10, 8, 10, 8)
         bl.setSpacing(8)
         self.btn_bt = QPushButton("")
@@ -301,9 +306,39 @@ class ControlCenterWindow(QWidget):
         self.btn_bt_expand.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_bt_expand.clicked.connect(self._toggle_bt_list)
         bl.addWidget(self.btn_bt_expand)
-        conn_row.addWidget(bt_card, 1)
+        conn_row.addWidget(self.bt_card, 1)
 
-        lay.addLayout(conn_row)
+        conn_group.addLayout(conn_row)
+
+        # Connecteurs visuels liant la carte ouverte (gauche=Wi-Fi / droite=Bluetooth) à sa liste
+        self.conn_connector = QWidget()
+        self.conn_connector.setFixedHeight(7)
+        self.conn_connector.setVisible(False)
+        cc_l = QHBoxLayout(self.conn_connector)
+        cc_l.setContentsMargins(0, 0, 0, 0)
+        cc_l.setSpacing(8)
+
+        left_slot = QHBoxLayout()
+        left_slot.setContentsMargins(0, 0, 0, 0)
+        self.wifi_connector = QFrame()
+        self.wifi_connector.setProperty("class", "SubListConnector")
+        self.wifi_connector.setFixedSize(44, 7)
+        left_slot.addStretch()
+        left_slot.addWidget(self.wifi_connector)
+        left_slot.addStretch()
+
+        right_slot = QHBoxLayout()
+        right_slot.setContentsMargins(0, 0, 0, 0)
+        self.bt_connector = QFrame()
+        self.bt_connector.setProperty("class", "SubListConnector")
+        self.bt_connector.setFixedSize(44, 7)
+        right_slot.addStretch()
+        right_slot.addWidget(self.bt_connector)
+        right_slot.addStretch()
+
+        cc_l.addLayout(left_slot, 1)
+        cc_l.addLayout(right_slot, 1)
+        conn_group.addWidget(self.conn_connector)
 
         # Panneaux dépliables Wi-Fi / Bluetooth
         self.wifi_list_frame = QFrame()
@@ -312,7 +347,7 @@ class ControlCenterWindow(QWidget):
         self.wifi_list_layout = QVBoxLayout(self.wifi_list_frame)
         self.wifi_list_layout.setContentsMargins(8, 6, 8, 6)
         self.wifi_list_layout.setSpacing(2)
-        lay.addWidget(self.wifi_list_frame)
+        conn_group.addWidget(self.wifi_list_frame)
 
         self.bt_list_frame = QFrame()
         self.bt_list_frame.setProperty("class", "SubList")
@@ -320,7 +355,9 @@ class ControlCenterWindow(QWidget):
         self.bt_list_layout = QVBoxLayout(self.bt_list_frame)
         self.bt_list_layout.setContentsMargins(8, 6, 8, 6)
         self.bt_list_layout.setSpacing(2)
-        lay.addWidget(self.bt_list_frame)
+        conn_group.addWidget(self.bt_list_frame)
+
+        lay.addLayout(conn_group)
 
         # --- Row 2 : Écran & Son côte à côte ---
         media_row = QHBoxLayout()
@@ -1238,7 +1275,7 @@ class ControlCenterWindow(QWidget):
         self.chk_hide_fan = QCheckBox(self.t("cfg_hide_fan"))
         self.chk_hide_fan.setChecked(bool(self.cfg.get("hide_fan_when_zero", True)))
         self.chk_autoclose = QCheckBox(self.t("cfg_autoclose"))
-        self.chk_autoclose.setChecked(bool(self.cfg.get("auto_close_on_blur", False)))
+        self.chk_autoclose.setChecked(bool(self.cfg.get("auto_close_on_blur", True)))
         self.chk_unified = QCheckBox(self.t("cfg_unified"))
         self.chk_unified.setChecked(bool(self.cfg.get("unified_waybar", True)))
 
@@ -1534,12 +1571,15 @@ class ControlCenterWindow(QWidget):
 
     def changeEvent(self, event: QEvent | None) -> None:
         if event and event.type() == QEvent.Type.ActivationChange:
-            if not self.isActiveWindow() and self.cfg.get("auto_close_on_blur", False):
-                if self.stack.currentIndex() not in (2, 3, 4, self._power_page_idx):
-                    QTimer.singleShot(120, self._close_if_inactive)
+            if not self.isActiveWindow() and self.cfg.get("auto_close_on_blur", True):
+                QTimer.singleShot(120, self._close_if_inactive)
         super().changeEvent(event)
 
     def _close_if_inactive(self) -> None:
+        if not self.isVisible():
+            return
+        if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
+            return
         if any(
             cb.view().isVisible()
             for cb in (self.combo_sinks, self.combo_sources, self.combo_disp_out, self.combo_disp_mode)
@@ -1990,23 +2030,50 @@ class ControlCenterWindow(QWidget):
             if w:
                 w.deleteLater()
 
+    def _sync_conn_expand_visuals(self) -> None:
+        any_open = self._wifi_expanded or self._bt_expanded
+        self.wifi_list_frame.setVisible(self._wifi_expanded)
+        self.bt_list_frame.setVisible(self._bt_expanded)
+        self.conn_connector.setVisible(any_open)
+        self.wifi_connector.setVisible(self._wifi_expanded)
+        self.bt_connector.setVisible(self._bt_expanded)
+        self.btn_wifi_expand.setText("▴" if self._wifi_expanded else "▾")
+        self.btn_bt_expand.setText("▴" if self._bt_expanded else "▾")
+        self._set_prop(self.wifi_card, "expanded", "true" if self._wifi_expanded else "false")
+        self._set_prop(self.bt_card, "expanded", "true" if self._bt_expanded else "false")
+        self._set_prop(self.btn_wifi_expand, "active", "true" if self._wifi_expanded else "false")
+        self._set_prop(self.btn_bt_expand, "active", "true" if self._bt_expanded else "false")
+
     def _toggle_wifi_list(self) -> None:
         self._wifi_expanded = not self._wifi_expanded
-        self.wifi_list_frame.setVisible(self._wifi_expanded)
-        self.btn_wifi_expand.setText("▴" if self._wifi_expanded else "▾")
         if self._wifi_expanded:
             self._bt_expanded = False
-            self.bt_list_frame.setVisible(False)
-            self.btn_bt_expand.setText("▾")
+        self._sync_conn_expand_visuals()
+        if self._wifi_expanded:
             self.trigger_refresh(rescan_wifi=True)
         self._fit_height()
+
+    def _make_sublist_scroll(self, content_layout: QVBoxLayout, max_height: int = 190) -> QScrollArea:
+        container = QWidget()
+        container.setLayout(content_layout)
+        scroll = QScrollArea()
+        scroll.setProperty("class", "SubListScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        scroll.setWidget(container)
+        content_layout.activate()
+        needed_h = container.sizeHint().height() + 4
+        scroll.setFixedHeight(min(max(needed_h, 28), max_height))
+        return scroll
 
     def _populate_wifi_list(self, wifi: dict[str, Any]) -> None:
         self._clear_layout(self.wifi_list_layout)
         hdr = QHBoxLayout()
         hdr.setContentsMargins(0, 0, 0, 0)
-        lbl = QLabel(self.t("wifi_networks"))
+        lbl = QLabel(f"  {self.t('wifi_networks')}")
         lbl.setProperty("class", "SectionLabel")
+        lbl.setProperty("accent", "true")
         btn_scan = QPushButton("")
         btn_scan.setProperty("class", "IconSmall")
         btn_scan.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -2025,7 +2092,10 @@ class ControlCenterWindow(QWidget):
         if not nets:
             self.wifi_list_layout.addWidget(QLabel(self.t("wifi_none")))
             return
-        for net in nets[:5]:
+        rows_l = QVBoxLayout()
+        rows_l.setContentsMargins(0, 0, 2, 0)
+        rows_l.setSpacing(2)
+        for net in nets:
             row_w = QWidget()
             row_l = QHBoxLayout(row_w)
             row_l.setContentsMargins(0, 0, 0, 0)
@@ -2052,7 +2122,8 @@ class ControlCenterWindow(QWidget):
                 b_fgt.setCursor(Qt.CursorShape.PointingHandCursor)
                 b_fgt.clicked.connect(lambda _=False, s=net["ssid"]: self._run_bg(lambda: tm.forget_wifi_ssid(s), 700))
                 row_l.addWidget(b_fgt)
-            self.wifi_list_layout.addWidget(row_w)
+            rows_l.addWidget(row_w)
+        self.wifi_list_layout.addWidget(self._make_sublist_scroll(rows_l))
 
     def _on_wifi_net_clicked(self, net: dict[str, Any]) -> None:
         ssid = net["ssid"]
@@ -2079,12 +2150,10 @@ class ControlCenterWindow(QWidget):
 
     def _toggle_bt_list(self) -> None:
         self._bt_expanded = not self._bt_expanded
-        self.bt_list_frame.setVisible(self._bt_expanded)
-        self.btn_bt_expand.setText("▴" if self._bt_expanded else "▾")
         if self._bt_expanded:
             self._wifi_expanded = False
-            self.wifi_list_frame.setVisible(False)
-            self.btn_wifi_expand.setText("▾")
+        self._sync_conn_expand_visuals()
+        if self._bt_expanded:
             self.trigger_refresh()
         self._fit_height()
 
@@ -2092,8 +2161,9 @@ class ControlCenterWindow(QWidget):
         self._clear_layout(self.bt_list_layout)
         hdr = QHBoxLayout()
         hdr.setContentsMargins(0, 0, 0, 0)
-        lbl = QLabel(self.t("bt_paired"))
+        lbl = QLabel(f"  {self.t('bt_paired')}")
         lbl.setProperty("class", "SectionLabel")
+        lbl.setProperty("accent", "true")
         hdr.addWidget(lbl)
         hdr.addStretch()
 
@@ -2117,7 +2187,10 @@ class ControlCenterWindow(QWidget):
         if not devs and not self._bt_new_devices and not self._bt_scanning:
             self.bt_list_layout.addWidget(QLabel(self.t("bt_none")))
         else:
-            for dev in devs[:5]:
+            rows_l = QVBoxLayout()
+            rows_l.setContentsMargins(0, 0, 2, 0)
+            rows_l.setSpacing(2)
+            for dev in devs:
                 row_w = QWidget()
                 row_l = QHBoxLayout(row_w)
                 row_l.setContentsMargins(0, 0, 0, 0)
@@ -2142,11 +2215,10 @@ class ControlCenterWindow(QWidget):
                 b_fgt.setCursor(Qt.CursorShape.PointingHandCursor)
                 b_fgt.clicked.connect(lambda _=False, m=dev["mac"]: self._run_bg(lambda: tm.remove_bt_device(m), 700))
                 row_l.addWidget(b_fgt)
-                self.bt_list_layout.addWidget(row_w)
+                rows_l.addWidget(row_w)
 
-        # Nouveaux appareils découverts (scan)
-        if self._bt_new_devices:
-            for nd in self._bt_new_devices[:5]:
+            # Nouveaux appareils découverts (scan)
+            for nd in self._bt_new_devices:
                 row_w = QWidget()
                 row_l = QHBoxLayout(row_w)
                 row_l.setContentsMargins(0, 0, 0, 0)
@@ -2159,7 +2231,10 @@ class ControlCenterWindow(QWidget):
                 bp.clicked.connect(lambda _=False, m=nd["mac"], n=nd["name"]: self._pair_new_bt(m, n))
                 row_l.addWidget(lb, 1)
                 row_l.addWidget(bp)
-                self.bt_list_layout.addWidget(row_w)
+                rows_l.addWidget(row_w)
+
+            if rows_l.count() > 0:
+                self.bt_list_layout.addWidget(self._make_sublist_scroll(rows_l))
 
         self._fit_height()
 

@@ -20,8 +20,8 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
 APP_VERSION = "1.8.7"
-APP_BUILD = "2026.12.30-r28"
-APP_DEVELOPER = "François Tiers"
+APP_BUILD = "2026.12.31-r29"
+APP_DEVELOPER = "Evolys"
 APP_DIR = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(APP_DIR))
@@ -103,7 +103,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "hide_fan_when_zero": True,
     "refresh_interval": 3,
     "scroll_action": "volume",
-    "auto_close_on_blur": False,
+    "auto_close_on_blur": True,
     "unified_waybar": True,
     "language": "auto",
     "notifications_mode": "auto",
@@ -1342,7 +1342,7 @@ def get_wifi_stats(include_networks: bool = False, rescan: bool = False) -> dict
         "connected": bool(ssid),
         "ssid": ssid,
         "signal": signal,
-        "networks": networks[:10],
+        "networks": networks,
     }
     if not include_networks and not rescan:
         _cache_set("wifi_summary", res)

@@ -21,10 +21,50 @@ QFrame.Card {
     border-radius: 13px;
 }
 
+QFrame.Card[expanded="true"] {
+    background-color: rgba(10, 132, 255, 0.14);
+    border: 1px solid rgba(10, 132, 255, 0.62);
+}
+
+QFrame.SubListConnector {
+    background-color: rgba(10, 132, 255, 0.62);
+    border: none;
+    border-radius: 2px;
+}
+
 QFrame.SubList {
-    background-color: rgba(0, 0, 0, 0.26);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 10px;
+    background-color: rgba(12, 22, 38, 0.78);
+    border: 1px solid rgba(10, 132, 255, 0.48);
+    border-radius: 11px;
+}
+
+QScrollArea.SubListScroll, QScrollArea.SubListScroll > QWidget > QWidget {
+    background: transparent;
+    border: none;
+}
+
+QScrollArea.SubListScroll QScrollBar:vertical {
+    background: transparent;
+    width: 6px;
+    margin: 2px 0px 2px 2px;
+}
+
+QScrollArea.SubListScroll QScrollBar::handle:vertical {
+    background: rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    min-height: 22px;
+}
+
+QScrollArea.SubListScroll QScrollBar::handle:vertical:hover {
+    background: rgba(100, 210, 255, 0.60);
+}
+
+QScrollArea.SubListScroll QScrollBar::add-line:vertical,
+QScrollArea.SubListScroll QScrollBar::sub-line:vertical,
+QScrollArea.SubListScroll QScrollBar::add-page:vertical,
+QScrollArea.SubListScroll QScrollBar::sub-page:vertical {
+    background: none;
+    height: 0px;
 }
 
 QLabel {
@@ -47,6 +87,12 @@ QLabel.SectionLabel {
     font-size: 10.5px;
     font-weight: 600;
     color: rgba(235, 235, 245, 0.72);
+}
+
+QLabel.SectionLabel[accent="true"] {
+    color: #64d2ff;
+    font-family: "Font Awesome 6 Free Solid", "Inter", sans-serif;
+    font-size: 11px;
 }
 
 QLabel.MonoValue {
