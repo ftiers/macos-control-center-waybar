@@ -261,11 +261,8 @@ def install_update(tag: str) -> tuple[bool, str]:
         except Exception as exc:
             return False, str(exc)[:200]
 
-    # Mode installation par copie : archive de la branche main ou du tag GitHub
-    if tag and re.match(r"^v?\d+\.\d+[\w.-]*$", tag):
-        url = f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{tag}.tar.gz"
-    else:
-        url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.tar.gz"
+    # Mode installation par copie : toujours l'archive de la branche main (cohérent avec RAW_TELEMETRY_URL)
+    url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.tar.gz"
     try:
         with tempfile.TemporaryDirectory(prefix="macos-cc-upd-") as td:
             td_path = Path(td)
