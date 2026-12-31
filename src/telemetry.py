@@ -20,7 +20,7 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "control-center-plugin"
 APP_VERSION = "1.8.7.1"
-APP_BUILD = "2026.12.31-r42"
+APP_BUILD = "2026.12.31-r43"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -835,9 +835,156 @@ def set_brightness_pct(pct: int) -> bool:
     return False
 
 
+def _parse_xrandr_outputs(out: str, lang: str) -> dict[str, Any]:
+    """Parse la sortie de `xrandr --query` au même format que wlr-randr."""
+    outputs: list[dict[str, Any]] = []
+    cur: dict[str, Any] | None = None
+    edp_hz = ""
+
+    for line in out.splitlines():
+        m_conn = re.match(r"^(\S+)\s+connected\b(.*)$", line)
+        if m_conn:
+            name = m_conn.group(1)
+            rest = m_conn.group(2)
+            label = f"{name} ({t('disp_internal', lang)})" if name.startswith("eDP") else name
+            cur = {
+                "name": name,
+                "label": label,
+                "enabled": bool(re.search(r"\b\d+x\d+\+\d+\+\d+\b", rest)),
+                "mode": "",
+                "current_spec": "",
+                "modes": [],
+                "_seen": set(),
+            }
+            outputs.append(cur)
+            continue
+        if line and not line[0].isspace():
+            cur = None
+            continue
+        if cur is not None:
+            m_res = re.match(r"^\s+(\d+x\d+)\s+(.*)$", line)
+            if not m_res:
+                continue
+            res = m_res.group(1)
+            for token in m_res.group(2).split():
+                m_hz = re.match(r"^([0-9.]+)(\*?)\+?$", token)
+                if not m_hz:
+                    continue
+                hz_exact = m_hz.group(1)
+                hz_f = float(hz_exact)
+                is_cur = "*" in token
+                is_pref = "+" in token
+                spec = f"{res}@{hz_exact}Hz"
+                hz_disp = f"{hz_f:.0f}" if abs(hz_f - round(hz_f)) < 0.04 else f"{hz_f:.2f}"
+                star = " ★" if is_pref else ""
+                lbl = f"{res.replace('x', '×')} @ {hz_disp} Hz{star}"
+                dedup_key = (res, round(hz_f, 1))
+                mode_entry = {
+                    "res": res,
+                    "hz": hz_f,
+                    "hz_exact": hz_exact,
+                    "spec": spec,
+                    "label": lbl,
+                    "current": is_cur,
+                    "preferred": is_pref,
+                }
+                if dedup_key not in cur["_seen"]:
+                    cur["_seen"].add(dedup_key)
+                    cur["modes"].append(mode_entry)
+                elif is_cur:
+                    for i, existing in enumerate(cur["modes"]):
+                        if (existing["res"], round(existing["hz"], 1)) == dedup_key:
+                            cur["modes"][i] = mode_entry
+                            break
+                if is_cur:
+                    cur["mode"] = f"{res} @ {hz_disp} Hz"
+                    cur["current_spec"] = spec
+                    if cur["name"].startswith("eDP"):
+                        edp_hz = f"{hz_f:.0f}"
+
+    for o in outputs:
+        o.pop("_seen", None)
+    return {"outputs": outputs, "edp_hz": edp_hz}
+
+
+def _parse_kscreen_outputs(raw: str, lang: str) -> dict[str, Any]:
+    """Parse la sortie JSON de `kscreen-doctor -j` au même format que wlr-randr."""
+    outputs: list[dict[str, Any]] = []
+    edp_hz = ""
+    if not raw.strip():
+        return {"outputs": outputs, "edp_hz": edp_hz}
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"outputs": outputs, "edp_hz": edp_hz}
+
+    for item in data.get("outputs", []):
+        if not isinstance(item, dict) or not item.get("connected", False):
+            continue
+        name = str(item.get("name", "")).strip()
+        if not name:
+            continue
+        label = f"{name} ({t('disp_internal', lang)})" if name.startswith("eDP") else name
+        cur_mode_id = str(item.get("currentModeId", ""))
+        pref_ids = {str(x) for x in item.get("preferredModes", [])}
+        cur: dict[str, Any] = {
+            "name": name,
+            "label": label,
+            "enabled": bool(item.get("enabled", True)),
+            "mode": "",
+            "current_spec": "",
+            "modes": [],
+            "_seen": set(),
+        }
+        for m in item.get("modes", []):
+            if not isinstance(m, dict):
+                continue
+            sz = m.get("size") or {}
+            w, h = sz.get("width"), sz.get("height")
+            hz_raw = m.get("refreshRate")
+            if not (w and h and hz_raw):
+                continue
+            res = f"{int(w)}x{int(h)}"
+            hz_f = float(hz_raw)
+            hz_exact = f"{hz_f:.6f}"
+            mid = str(m.get("id", ""))
+            is_cur = mid == cur_mode_id
+            is_pref = mid in pref_ids
+            spec = f"{res}@{hz_exact}Hz"
+            hz_disp = f"{hz_f:.0f}" if abs(hz_f - round(hz_f)) < 0.04 else f"{hz_f:.2f}"
+            star = " ★" if is_pref else ""
+            lbl = f"{res.replace('x', '×')} @ {hz_disp} Hz{star}"
+            dedup_key = (res, round(hz_f, 1))
+            mode_entry = {
+                "res": res,
+                "hz": hz_f,
+                "hz_exact": hz_exact,
+                "spec": spec,
+                "label": lbl,
+                "current": is_cur,
+                "preferred": is_pref,
+            }
+            if dedup_key not in cur["_seen"]:
+                cur["_seen"].add(dedup_key)
+                cur["modes"].append(mode_entry)
+            elif is_cur:
+                for i, existing in enumerate(cur["modes"]):
+                    if (existing["res"], round(existing["hz"], 1)) == dedup_key:
+                        cur["modes"][i] = mode_entry
+                        break
+            if is_cur:
+                cur["mode"] = f"{res} @ {hz_disp} Hz"
+                cur["current_spec"] = spec
+                if cur["name"].startswith("eDP"):
+                    edp_hz = f"{hz_f:.0f}"
+        cur.pop("_seen", None)
+        outputs.append(cur)
+    return {"outputs": outputs, "edp_hz": edp_hz}
+
+
 def get_display_info(lang: str | None = None) -> dict[str, Any]:
     lang = lang or get_active_lang()
-    out = run_cmd(["wlr-randr"], timeout=2.0)
+    out = run_cmd(["wlr-randr"], timeout=2.0) if shutil.which("wlr-randr") else ""
     outputs: list[dict[str, Any]] = []
     cur: dict[str, Any] | None = None
     in_modes = False
@@ -917,19 +1064,61 @@ def get_display_info(lang: str | None = None) -> dict[str, Any]:
 
     for o in outputs:
         o.pop("_seen", None)
-    return {"outputs": outputs, "edp_hz": edp_hz}
+    if outputs:
+        return {"outputs": outputs, "edp_hz": edp_hz}
+
+    # Repli X11 (XFCE, MATE, Cinnamon, i3, Openbox, LXQt X11)
+    if shutil.which("xrandr") and os.environ.get("DISPLAY"):
+        xr_out = run_cmd(["xrandr", "--query"], timeout=2.0, env_extra={"LC_ALL": "C"})
+        parsed = _parse_xrandr_outputs(xr_out, lang)
+        if parsed["outputs"]:
+            return parsed
+
+    # Repli KDE Plasma Wayland
+    if shutil.which("kscreen-doctor"):
+        ks_out = run_cmd(["kscreen-doctor", "-j"], timeout=2.5)
+        parsed = _parse_kscreen_outputs(ks_out, lang)
+        if parsed["outputs"]:
+            return parsed
+
+    return {"outputs": [], "edp_hz": ""}
 
 
 def set_display_mode(output_name: str, mode_spec: str, notify: bool = True) -> bool:
     if not output_name or not mode_spec:
         return False
-    res = subprocess.run(
-        ["wlr-randr", "--output", output_name, "--mode", mode_spec],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    if res.returncode == 0:
+
+    applied = False
+    if shutil.which("wlr-randr"):
+        res = subprocess.run(
+            ["wlr-randr", "--output", output_name, "--mode", mode_spec],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        applied = res.returncode == 0
+
+    m = re.match(r"^(\d+x\d+)@([0-9.]+)Hz?$", mode_spec)
+    if not applied and m and shutil.which("xrandr") and os.environ.get("DISPLAY"):
+        res = subprocess.run(
+            ["xrandr", "--output", output_name, "--mode", m.group(1), "--rate", m.group(2)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        applied = res.returncode == 0
+
+    if not applied and m and shutil.which("kscreen-doctor"):
+        hz_int = round(float(m.group(2)))
+        res = subprocess.run(
+            ["kscreen-doctor", f"output.{output_name}.mode.{m.group(1)}@{hz_int}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        applied = res.returncode == 0
+
+    if applied:
         if notify:
             cfg = load_config()
             lang = get_active_lang(cfg)

@@ -69,6 +69,39 @@ eDP-1 "AU Optronics 0xFCB2 (eDP-1)"
         self.assertEqual(edp["name"], "eDP-1")
         self.assertEqual(len(edp["modes"]), 2)
 
+    def test_parse_xrandr_and_kscreen_outputs(self) -> None:
+        xr_sample = """Screen 0: minimum 320 x 200, current 3840 x 1200, maximum 16384 x 16384
+eDP-1 connected primary 1920x1200+0+0 (normal left inverted right x axis y axis) 300mm x 190mm
+   1920x1200     60.03*+  48.02
+HDMI-1 connected 1920x1080+1920+0 (normal left inverted right x axis y axis) 530mm x 300mm
+   1920x1080     60.00*+  59.94    50.00
+"""
+        xr = tm._parse_xrandr_outputs(xr_sample, "fr")
+        self.assertEqual(len(xr["outputs"]), 2)
+        self.assertEqual(xr["edp_hz"], "60")
+        self.assertEqual(xr["outputs"][0]["current_spec"], "1920x1200@60.03Hz")
+        self.assertEqual(xr["outputs"][1]["name"], "HDMI-1")
+
+        ks_sample = json.dumps({
+            "outputs": [
+                {
+                    "name": "eDP-1",
+                    "connected": True,
+                    "enabled": True,
+                    "currentModeId": "1",
+                    "preferredModes": ["1"],
+                    "modes": [
+                        {"id": "1", "size": {"width": 1920, "height": 1200}, "refreshRate": 60.0},
+                        {"id": "2", "size": {"width": 1920, "height": 1200}, "refreshRate": 48.0},
+                    ],
+                }
+            ]
+        })
+        ks = tm._parse_kscreen_outputs(ks_sample, "fr")
+        self.assertEqual(len(ks["outputs"]), 1)
+        self.assertEqual(ks["edp_hz"], "60")
+        self.assertEqual(ks["outputs"][0]["modes"][0]["current"], True)
+
 
 class TestBluetoothCardParsing(unittest.TestCase):
     def test_detect_a2dp_and_hfp_profiles(self) -> None:
