@@ -138,6 +138,9 @@ class ControlCenterWindow(QWidget):
         self._layer_shell_active = layer_shell.attach_panel(
             self, position=layer_shell.detect_waybar_position(tm.WAYBAR_CFG)
         )
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.applicationStateChanged.connect(self._on_app_state_changed)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
@@ -1570,13 +1573,17 @@ class ControlCenterWindow(QWidget):
             super().keyPressEvent(event)
 
     def changeEvent(self, event: QEvent | None) -> None:
-        if event and event.type() == QEvent.Type.ActivationChange:
+        if event and event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
             if not self.isActiveWindow() and self.cfg.get("auto_close_on_blur", True):
                 QTimer.singleShot(120, self._close_if_inactive)
         super().changeEvent(event)
 
+    def _on_app_state_changed(self, state: Qt.ApplicationState) -> None:
+        if state != Qt.ApplicationState.ApplicationActive and self.cfg.get("auto_close_on_blur", True):
+            QTimer.singleShot(120, self._close_if_inactive)
+
     def _close_if_inactive(self) -> None:
-        if not self.isVisible():
+        if not self.isVisible() or not self.cfg.get("auto_close_on_blur", True):
             return
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return
@@ -1585,8 +1592,9 @@ class ControlCenterWindow(QWidget):
             for cb in (self.combo_sinks, self.combo_sources, self.combo_disp_out, self.combo_disp_mode)
         ):
             return
-        if not self.isActiveWindow():
-            self.close()
+        if QApplication.activeWindow() is not None or self.isActiveWindow():
+            return
+        self.close()
 
     def _on_update_freq_changed(self) -> None:
         freq = str(self.combo_upd_freq.currentData() or "daily")
@@ -2660,6 +2668,8 @@ def main() -> None:
 
     if not resident:
         win.show()
+        win.raise_()
+        win.activateWindow()
 
     try:
         rc = app.exec()

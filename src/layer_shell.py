@@ -44,6 +44,7 @@ class _QMargins(ctypes.Structure):
 
 _LIB: ctypes.CDLL | None = None
 _ENABLED = False
+_HAS_ACTIVATE_ON_SHOW = False
 
 
 def _is_wayland_session() -> bool:
@@ -53,7 +54,7 @@ def _is_wayland_session() -> bool:
 
 
 def _load_lib() -> ctypes.CDLL | None:
-    global _LIB
+    global _LIB, _HAS_ACTIVATE_ON_SHOW
     if _LIB is not None:
         return _LIB
     for name in ("libLayerShellQtInterface.so.6", "libLayerShellQtInterface.so"):
@@ -76,6 +77,12 @@ def _load_lib() -> ctypes.CDLL | None:
             lib._ZN12LayerShellQt6Window24setKeyboardInteractivityENS0_21KeyboardInteractivityE.restype = None
             lib._ZN12LayerShellQt6Window26setWantsToBeOnActiveScreenEb.argtypes = [ctypes.c_void_p, ctypes.c_bool]
             lib._ZN12LayerShellQt6Window26setWantsToBeOnActiveScreenEb.restype = None
+            try:
+                lib._ZN12LayerShellQt6Window17setActivateOnShowEb.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+                lib._ZN12LayerShellQt6Window17setActivateOnShowEb.restype = None
+                _HAS_ACTIVATE_ON_SHOW = True
+            except AttributeError:
+                _HAS_ACTIVATE_ON_SHOW = False
             _LIB = lib
             return lib
         except (OSError, AttributeError):
@@ -156,6 +163,8 @@ def attach_panel(widget: Any, position: str = "top", margin_edge: int = 8, margi
             ls_ptr, KEYBOARD_ON_DEMAND
         )
         _LIB._ZN12LayerShellQt6Window26setWantsToBeOnActiveScreenEb(ls_ptr, True)
+        if _HAS_ACTIVATE_ON_SHOW:
+            _LIB._ZN12LayerShellQt6Window17setActivateOnShowEb(ls_ptr, True)
         return True
     except Exception:
         return False
