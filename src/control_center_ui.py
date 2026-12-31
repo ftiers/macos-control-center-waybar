@@ -74,6 +74,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QSlider,
     QSpinBox,
     QStackedWidget,
@@ -231,10 +232,24 @@ class ControlCenterWindow(QWidget):
         return i18n.tr(key, lang=self.lang, **kwargs)
 
     def _fit_height(self) -> None:
+        cur = self.stack.currentWidget()
+        if cur is not None:
+            cur.updateGeometry()
+            if cur.layout() is not None:
+                cur.layout().invalidate()
+                cur.layout().activate()
         self.stack.updateGeometry()
+        if self.root.layout() is not None:
+            self.root.layout().invalidate()
+            self.root.layout().activate()
         self.root.updateGeometry()
-        self.adjustSize()
-        self.resize(self.width(), self.sizeHint().height())
+        if self.layout() is not None:
+            self.layout().invalidate()
+            self.layout().activate()
+        target_h = self.layout().sizeHint().height() if self.layout() is not None else self.sizeHint().height()
+        self.setMinimumHeight(0)
+        self.setMaximumHeight(16777215)
+        self.resize(self.width(), target_h)
 
     # ------------------------------------------------------------------
     # TAB 1 : CONTRÔLE
@@ -255,6 +270,7 @@ class ControlCenterWindow(QWidget):
 
         # Wi-Fi Card
         self.wifi_card = self._make_card()
+        self.wifi_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         wl = QHBoxLayout(self.wifi_card)
         wl.setContentsMargins(10, 8, 10, 8)
         wl.setSpacing(8)
@@ -284,6 +300,7 @@ class ControlCenterWindow(QWidget):
 
         # Bluetooth Card
         self.bt_card = self._make_card()
+        self.bt_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         bl = QHBoxLayout(self.bt_card)
         bl.setContentsMargins(10, 8, 10, 8)
         bl.setSpacing(8)
