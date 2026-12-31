@@ -57,7 +57,7 @@ from typing import Any
 PID_FILE = Path(f"/run/user/{os.getuid()}/control-center-plugin.pid")
 
 from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QPoint, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QFont, QKeyEvent
+from PyQt6.QtGui import QFont, QHelpEvent, QKeyEvent
 from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (
     QApplication,
@@ -224,6 +224,67 @@ class QComboBox(_QtComboBox):
                         self.hidePopup()
         return super().eventFilter(obj, event)
 
+class _InWindowTooltipFilter(QWidget):
+    """Remplace les QToolTip natifs par un overlay interne à la fenêtre sous LayerShellQt.
+
+    Sous Wayland avec LayerShellQt::Shell::useLayerShell(), les fenêtres Qt.ToolTip
+    deviennent des surfaces zwlr_layer_surface_v1 plein écran (set_anchor=15, set_size=0x0)
+    qui masquent le panneau ou déclenchent sa fermeture au survol.
+    """
+
+    def __init__(self, host: QWidget) -> None:
+        super().__init__(host)
+        self._host = host
+        self._lbl = QLabel(self)
+        self._lbl.setWordWrap(True)
+        self._lbl.setStyleSheet(
+            "background-color: #1c1c21; color: #f5f5f7;"
+            "border: 1px solid rgba(255, 255, 255, 0.22); border-radius: 6px;"
+            "padding: 4px 8px; font-size: 10.5px;"
+        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.hide()
+        self._hide_timer = QTimer(self)
+        self._hide_timer.setSingleShot(True)
+        self._hide_timer.timeout.connect(self.hide)
+
+    def eventFilter(self, obj, event) -> bool:
+        et = event.type()
+        if et == QEvent.Type.ToolTip and isinstance(event, QHelpEvent):
+            if isinstance(obj, QWidget) and (obj is self._host or self._host.isAncestorOf(obj)):
+                tip = obj.toolTip()
+                if tip and self._host.isVisible():
+                    self._show_tip(obj, event.pos(), tip)
+                else:
+                    self.hide()
+                return True
+        elif et in (QEvent.Type.Leave, QEvent.Type.MouseButtonPress, QEvent.Type.Hide, QEvent.Type.KeyPress):
+            if isinstance(obj, QWidget) and (obj is self._host or self._host.isAncestorOf(obj)):
+                if self.isVisible():
+                    self.hide()
+        return False
+
+    def _show_tip(self, target: QWidget, local_pos: QPoint, text: str) -> None:
+        self._lbl.setText(text)
+        self._lbl.adjustSize()
+        max_w = max(140, min(320, self._host.width() - 16))
+        if self._lbl.width() > max_w:
+            self._lbl.setFixedWidth(max_w)
+            self._lbl.adjustSize()
+        w, h = self._lbl.sizeHint().width(), self._lbl.sizeHint().height()
+        self._lbl.setGeometry(0, 0, w, h)
+        p = target.mapTo(self._host, local_pos)
+        margin = 6
+        x = min(max(margin, p.x() + 10), max(margin, self._host.width() - w - margin))
+        y = p.y() + 18
+        if y + h + margin > self._host.height():
+            y = max(margin, p.y() - h - 10)
+        self.setGeometry(x, y, w, h)
+        self.show()
+        self.raise_()
+        self._hide_timer.start(4000)
+
+
 class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
     bt_scan_ready = pyqtSignal(list)
@@ -282,6 +343,9 @@ class ControlCenterWindow(QWidget):
         app = QApplication.instance()
         if isinstance(app, QApplication):
             app.applicationStateChanged.connect(self._on_app_state_changed)
+            if self._layer_shell_active:
+                self._tooltip_filter = _InWindowTooltipFilter(self)
+                app.installEventFilter(self._tooltip_filter)
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
