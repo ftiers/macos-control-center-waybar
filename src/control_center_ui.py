@@ -106,7 +106,6 @@ class ControlCenterWindow(QWidget):
         self._busy_refresh = False
         self._closing = False
         self._was_active = False
-        self._pointer_inside = False
         self._shown_at = 0.0
         self._pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="macos-cc-ui")
         self._slider_dragging = False
@@ -1610,17 +1609,8 @@ class ControlCenterWindow(QWidget):
 
     def showEvent(self, event) -> None:
         self._was_active = False
-        self._pointer_inside = False
         self._shown_at = time.monotonic()
         super().showEvent(event)
-
-    def enterEvent(self, event) -> None:
-        self._pointer_inside = True
-        super().enterEvent(event)
-
-    def leaveEvent(self, event) -> None:
-        self._pointer_inside = False
-        super().leaveEvent(event)
 
     def changeEvent(self, event: QEvent | None) -> None:
         if event and event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
@@ -1645,14 +1635,11 @@ class ControlCenterWindow(QWidget):
             return
         if time.monotonic() - self._shown_at < 0.35:
             return
-        if self._slider_dragging or self._pointer_inside:
+        if self._slider_dragging:
             return
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return
-        if any(
-            cb.view().isVisible()
-            for cb in (self.combo_sinks, self.combo_sources, self.combo_disp_out, self.combo_disp_mode)
-        ):
+        if any(cb.view().isVisible() for cb in self.findChildren(QComboBox)):
             return
         if QApplication.activeWindow() is not None or self.isActiveWindow():
             return
