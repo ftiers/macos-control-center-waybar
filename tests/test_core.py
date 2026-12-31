@@ -195,7 +195,7 @@ class TestUpdater(unittest.TestCase):
 
 class TestConfigCacheAndVersion(unittest.TestCase):
     def test_app_version(self) -> None:
-        self.assertEqual(tm.APP_VERSION, "1.8.7")
+        self.assertEqual(tm.APP_VERSION, "1.8.7.1")
 
     def test_load_config_mtime_cache_and_isolation(self) -> None:
         with tempfile.TemporaryDirectory() as td:
