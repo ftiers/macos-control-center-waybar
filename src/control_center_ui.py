@@ -139,7 +139,9 @@ class QComboBox(_QtComboBox):
         margin = 6
         fm = lw.fontMetrics()
         max_text_w = max((fm.horizontalAdvance(self.itemText(i)) for i in range(self.count())), default=80)
-        popup_w = max(self.width(), min(max_text_w + 34, max(120, host.width() - 2 * margin)))
+        desired_w = min(max_text_w + 36, max(120, host.width() - 2 * margin))
+        popup_w = max(min(self.width(), max_text_w + 56), desired_w)
+        popup_w = min(popup_w, max(120, host.width() - 2 * margin))
         row_h = max(26, fm.height() + 10)
         desired_h = min(self.count() * row_h + 10, 220)
 
@@ -1573,17 +1575,17 @@ class ControlCenterWindow(QWidget):
         self.btn_upd_check = QPushButton(self.t("upd_btn_check"))
         self.btn_upd_check.setProperty("class", "IconSmall")
         self.btn_upd_check.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_upd_check.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.btn_upd_check.setMaximumWidth(180)
         self.btn_upd_check.clicked.connect(self._on_check_updates)
         self.btn_upd_install = QPushButton("")
         self.btn_upd_install.setProperty("class", "IconSmall")
         self.btn_upd_install.setStyleSheet("background-color:#ff453a; color:#ffffff; font-weight:600;")
         self.btn_upd_install.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.btn_upd_install.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.btn_upd_install.setMaximumWidth(180)
         self.btn_upd_install.clicked.connect(self._on_install_update)
         self.btn_upd_install.setVisible(False)
         self.combo_upd_freq = QComboBox()
-        self.combo_upd_freq.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.combo_upd_freq.setMaximumWidth(180)
         for key, lbl_key in (
             ("daily", "upd_freq_daily"),
             ("weekly", "upd_freq_weekly"),
@@ -1595,7 +1597,7 @@ class ControlCenterWindow(QWidget):
         self.combo_upd_freq.setCurrentIndex(idx_freq if idx_freq >= 0 else 0)
         self.combo_upd_freq.currentIndexChanged.connect(self._on_update_freq_changed)
         self.combo_upd_channel = QComboBox()
-        self.combo_upd_channel.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.combo_upd_channel.setMaximumWidth(180)
         for key, lbl_key in (
             ("production", "upd_channel_prod"),
             ("beta", "upd_channel_beta"),
