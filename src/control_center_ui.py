@@ -130,7 +130,11 @@ class ControlCenterWindow(QWidget):
         self.bt_scan_ready.connect(self._on_bt_scan_ready)
         self.update_status_ready.connect(self._apply_update_status)
         self.update_install_done.connect(self._on_update_install_done)
-        self._latest_update_info: dict[str, Any] = updater.get_cached_update_status(tm.APP_VERSION, tm.APP_BUILD)
+        self._latest_update_info: dict[str, Any] = updater.get_cached_update_status(
+            tm.APP_VERSION,
+            tm.APP_BUILD,
+            channel=updater.normalize_channel(self.cfg.get("update_channel", "production")),
+        )
 
         self.setWindowTitle(self.t("app_title"))
         self.setWindowFlags(
@@ -1469,6 +1473,17 @@ class ControlCenterWindow(QWidget):
         self.combo_upd_freq.setCurrentIndex(idx_freq if idx_freq >= 0 else 0)
         self.combo_upd_freq.currentIndexChanged.connect(self._on_update_freq_changed)
         upd_row.addWidget(self.combo_upd_freq)
+        self.combo_upd_channel = QComboBox()
+        for key, lbl_key in (
+            ("production", "upd_channel_prod"),
+            ("beta", "upd_channel_beta"),
+        ):
+            self.combo_upd_channel.addItem(self.t(lbl_key), key)
+        cur_ch = updater.normalize_channel(self.cfg.get("update_channel", "production"))
+        idx_ch = self.combo_upd_channel.findData(cur_ch)
+        self.combo_upd_channel.setCurrentIndex(idx_ch if idx_ch >= 0 else 0)
+        self.combo_upd_channel.currentIndexChanged.connect(self._on_update_channel_changed)
+        upd_row.addWidget(self.combo_upd_channel)
         upd_row.addStretch()
         vl.addLayout(upd_row)
         self._apply_update_status(self._latest_update_info)
@@ -1648,12 +1663,20 @@ class ControlCenterWindow(QWidget):
         self.cfg["update_check_interval"] = freq
         tm.save_config(self.cfg)
 
+    def _on_update_channel_changed(self) -> None:
+        ch = updater.normalize_channel(self.combo_upd_channel.currentData())
+        self.cfg["update_channel"] = ch
+        tm.save_config(self.cfg)
+        updater.clear_update_cache()
+        self._on_check_updates()
+
     def _on_check_updates(self) -> None:
+        ch = updater.normalize_channel(self.cfg.get("update_channel", "production"))
         self.lbl_upd_status.setText(self.t("upd_checking"))
         self.btn_upd_check.setEnabled(False)
 
         def _work() -> None:
-            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=True)
+            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=True, channel=ch)
             tm.refresh_waybar()
             self.update_status_ready.emit(res)
 
@@ -1701,8 +1724,10 @@ class ControlCenterWindow(QWidget):
         self.btn_upd_install.setEnabled(False)
         self.lbl_upd_status.setText(self.t("upd_checking"))
 
+        ch = updater.normalize_channel(info.get("channel") or self.cfg.get("update_channel", "production"))
+
         def _work() -> None:
-            ok, msg = updater.install_update(tag)
+            ok, msg = updater.install_update(tag, channel=ch)
             self.update_install_done.emit(ok, msg)
 
         self._pool.submit(_work)

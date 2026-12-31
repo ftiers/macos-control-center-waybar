@@ -16,6 +16,11 @@ from typing import Any
 GITHUB_REPO = "ftiers/macos-control-center-waybar"
 TAGS_API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/tags?per_page=20"
 RAW_TELEMETRY_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/src/telemetry.py"
+UPDATE_CHANNELS: dict[str, str] = {
+    "production": "main",
+    "beta": "beta",
+}
+DEFAULT_CHANNEL = "production"
 UPDATE_CACHE_FILE = Path(f"/tmp/macos-cc-update-{os.getuid()}.json")
 UPDATE_INTERVALS_S: dict[str, int] = {
     "daily": 24 * 3600,
@@ -23,6 +28,23 @@ UPDATE_INTERVALS_S: dict[str, int] = {
     "monthly": 30 * 24 * 3600,
 }
 CHECK_INTERVAL_S = UPDATE_INTERVALS_S["daily"]
+
+
+def normalize_channel(channel: str | None) -> str:
+    """Normalise le canal de mise à jour ('production' ou 'beta', défaut: production)."""
+    raw = str(channel or DEFAULT_CHANNEL).strip().lower()
+    return raw if raw in UPDATE_CHANNELS else DEFAULT_CHANNEL
+
+
+def get_channel_branch(channel: str | None) -> str:
+    """Retourne la branche Git associée au canal ('main' pour production, 'beta' pour beta)."""
+    return UPDATE_CHANNELS[normalize_channel(channel)]
+
+
+def get_raw_telemetry_url(channel: str | None) -> str:
+    """Retourne l'URL raw GitHub de src/telemetry.py pour le canal demandé."""
+    branch = get_channel_branch(channel)
+    return f"https://raw.githubusercontent.com/{GITHUB_REPO}/{branch}/src/telemetry.py"
 
 
 def get_interval_seconds(freq: str | None) -> int:
@@ -82,8 +104,13 @@ def parse_remote_telemetry_meta(source: str) -> tuple[str, str]:
     return (mv.group(1).strip() if mv else "", mb.group(1).strip() if mb else "")
 
 
-def get_cached_update_status(current_version: str = "", current_build: str = "") -> dict[str, Any]:
+def get_cached_update_status(
+    current_version: str = "",
+    current_build: str = "",
+    channel: str | None = None,
+) -> dict[str, Any]:
     """Lecture instantanée du cache local (sans réseau ni fork)."""
+    req_channel = normalize_channel(channel) if channel is not None else ""
     default: dict[str, Any] = {
         "checked_ts": 0.0,
         "current": current_version,
@@ -91,6 +118,7 @@ def get_cached_update_status(current_version: str = "", current_build: str = "")
         "latest": current_version,
         "latest_build": current_build,
         "tag": "",
+        "channel": req_channel or DEFAULT_CHANNEL,
         "update_available": False,
         "error": "",
     }
@@ -99,6 +127,9 @@ def get_cached_update_status(current_version: str = "", current_build: str = "")
             return default
         data = json.loads(UPDATE_CACHE_FILE.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
+            return default
+        cached_channel = normalize_channel(data.get("channel", DEFAULT_CHANNEL))
+        if req_channel and cached_channel != req_channel:
             return default
         latest = str(data.get("latest", "")) or current_version
         latest_build = str(data.get("latest_build", ""))
@@ -113,6 +144,7 @@ def get_cached_update_status(current_version: str = "", current_build: str = "")
             "latest": latest,
             "latest_build": latest_build,
             "tag": str(data.get("tag", "")),
+            "channel": cached_channel,
             "update_available": avail,
             "error": str(data.get("error", "")),
         }
@@ -140,11 +172,14 @@ def check_for_updates(
     force: bool = False,
     interval_s: int | None = None,
     timeout: float = 5.0,
+    channel: str = DEFAULT_CHANNEL,
 ) -> dict[str, Any]:
-    """Vérifie la version et le build distants sur GitHub selon interval_s (défaut: 1 jour)."""
+    """Vérifie la version et le build distants sur GitHub selon interval_s et channel."""
     now = time.time()
+    ch = normalize_channel(channel)
+    branch = get_channel_branch(ch)
     ttl = CHECK_INTERVAL_S if interval_s is None else max(60, int(interval_s))
-    cached = get_cached_update_status(current_version, current_build)
+    cached = get_cached_update_status(current_version, current_build, channel=ch)
     if not force and cached["checked_ts"] > 0 and (now - cached["checked_ts"]) < ttl:
         return cached
 
@@ -155,6 +190,7 @@ def check_for_updates(
         "latest": current_version,
         "latest_build": current_build,
         "tag": "",
+        "channel": ch,
         "update_available": False,
         "error": "",
     }
@@ -164,36 +200,39 @@ def check_for_updates(
     best_tag = ""
 
     try:
-        # 1. Lecture directe de APP_VERSION et APP_BUILD sur main
-        req_raw = urllib.request.Request(RAW_TELEMETRY_URL, headers=headers)
+        # 1. Lecture directe de APP_VERSION et APP_BUILD sur la branche du canal
+        req_raw = urllib.request.Request(get_raw_telemetry_url(ch), headers=headers)
         with urllib.request.urlopen(req_raw, timeout=timeout) as resp:
             remote_ver, remote_build = parse_remote_telemetry_meta(resp.read().decode("utf-8", errors="ignore"))
 
-        # 2. Tag le plus récent (utile pour l'installation via tarball hors clone git)
-        try:
-            req_tags = urllib.request.Request(
-                TAGS_API_URL,
-                headers={**headers, "Accept": "application/vnd.github+json"},
-            )
-            with urllib.request.urlopen(req_tags, timeout=timeout) as resp:
-                tags = json.loads(resp.read().decode("utf-8"))
-            if isinstance(tags, list):
-                version_tags = [
-                    str(item.get("name", "")).strip()
-                    for item in tags
-                    if isinstance(item, dict) and re.match(r"^v?\d+\.\d+", str(item.get("name", "")).strip())
-                ]
-                if version_tags:
-                    best_tag = max(version_tags, key=parse_version)
-        except Exception:
-            best_tag = ""
+        # 2. Tag le plus récent (uniquement sur le canal production)
+        if ch == "production":
+            try:
+                req_tags = urllib.request.Request(
+                    TAGS_API_URL,
+                    headers={**headers, "Accept": "application/vnd.github+json"},
+                )
+                with urllib.request.urlopen(req_tags, timeout=timeout) as resp:
+                    tags = json.loads(resp.read().decode("utf-8"))
+                if isinstance(tags, list):
+                    version_tags = [
+                        str(item.get("name", "")).strip()
+                        for item in tags
+                        if isinstance(item, dict) and re.match(r"^v?\d+\.\d+", str(item.get("name", "")).strip())
+                    ]
+                    if version_tags:
+                        best_tag = max(version_tags, key=parse_version)
+            except Exception:
+                best_tag = ""
+        else:
+            best_tag = branch
 
-        if not remote_ver and best_tag:
+        if not remote_ver and best_tag and ch == "production":
             remote_ver = best_tag.lstrip("vV")
         if remote_ver:
             result["latest"] = remote_ver
             result["latest_build"] = remote_build
-            result["tag"] = best_tag or f"v{remote_ver}"
+            result["tag"] = best_tag or (f"v{remote_ver}" if ch == "production" else branch)
             result["update_available"] = is_newer_release(remote_ver, remote_build, current_version, current_build)
     except Exception as exc:
         result["error"] = str(exc)[:160]
@@ -227,8 +266,10 @@ def _safe_extract_tar(tar: tarfile.TarFile, dest: Path) -> None:
     tar.extractall(dest_resolved)
 
 
-def install_update(tag: str) -> tuple[bool, str]:
-    """Télécharge et installe la mise à jour (git pull --ff-only si clone, sinon archive GitHub)."""
+def install_update(tag: str, channel: str = DEFAULT_CHANNEL) -> tuple[bool, str]:
+    """Télécharge et installe la mise à jour depuis la branche du canal (git pull ou archive GitHub)."""
+    ch = normalize_channel(channel)
+    branch = get_channel_branch(ch)
     repo_root = _find_git_repo_root()
     if repo_root is not None:
         try:
@@ -240,16 +281,47 @@ def install_update(tag: str) -> tuple[bool, str]:
             )
             if dirty.returncode == 0 and dirty.stdout.strip():
                 return False, "Modifications locales non commitées dans le dépôt git."
+            fetch_args = ["git", "-C", str(repo_root), "fetch", "origin", branch]
+            if ch == "production":
+                fetch_args.insert(4, "--tags")
             fetch = subprocess.run(
-                ["git", "-C", str(repo_root), "fetch", "--tags", "origin"],
+                fetch_args,
                 capture_output=True,
                 text=True,
                 timeout=30,
             )
             if fetch.returncode != 0:
                 return False, (fetch.stderr or fetch.stdout or "Échec de git fetch").strip()[:200]
+            cur_branch = subprocess.run(
+                ["git", "-C", str(repo_root), "rev-parse", "--abbrev-ref", "HEAD"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if cur_branch.returncode == 0 and cur_branch.stdout.strip() != branch:
+                has_local = subprocess.run(
+                    ["git", "-C", str(repo_root), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"],
+                    capture_output=True,
+                    timeout=10,
+                )
+                if has_local.returncode == 0:
+                    co = subprocess.run(
+                        ["git", "-C", str(repo_root), "checkout", branch],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                else:
+                    co = subprocess.run(
+                        ["git", "-C", str(repo_root), "checkout", "-b", branch, f"origin/{branch}"],
+                        capture_output=True,
+                        text=True,
+                        timeout=15,
+                    )
+                if co.returncode != 0:
+                    return False, (co.stderr or co.stdout or f"Échec de git checkout {branch}").strip()[:200]
             pull = subprocess.run(
-                ["git", "-C", str(repo_root), "pull", "--ff-only", "origin", "main"],
+                ["git", "-C", str(repo_root), "pull", "--ff-only", "origin", branch],
                 capture_output=True,
                 text=True,
                 timeout=30,
@@ -257,12 +329,12 @@ def install_update(tag: str) -> tuple[bool, str]:
             if pull.returncode != 0:
                 return False, (pull.stderr or pull.stdout or "Échec de git pull").strip()[:200]
             clear_update_cache()
-            return True, f"Mis à jour vers {tag or 'main'}."
+            return True, f"Mis à jour vers {tag or branch} ({ch})."
         except Exception as exc:
             return False, str(exc)[:200]
 
-    # Mode installation par copie : toujours l'archive de la branche main (cohérent avec RAW_TELEMETRY_URL)
-    url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/main.tar.gz"
+    # Mode installation par copie : archive de la branche du canal (cohérent avec get_raw_telemetry_url)
+    url = f"https://github.com/{GITHUB_REPO}/archive/refs/heads/{branch}.tar.gz"
     try:
         with tempfile.TemporaryDirectory(prefix="macos-cc-upd-") as td:
             td_path = Path(td)
@@ -285,6 +357,6 @@ def install_update(tag: str) -> tuple[bool, str]:
             if res.returncode != 0:
                 return False, (res.stderr or res.stdout or "Échec de install.sh").strip()[:200]
             clear_update_cache()
-            return True, f"Mis à jour vers {tag or 'main'}."
+            return True, f"Mis à jour vers {tag or branch} ({ch})."
     except Exception as exc:
         return False, str(exc)[:200]

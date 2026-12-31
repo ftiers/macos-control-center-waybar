@@ -213,6 +213,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_freq_daily": "Chaque jour",
         "upd_freq_weekly": "Chaque semaine",
         "upd_freq_monthly": "Chaque mois",
+        "upd_channel_prod": "Production",
+        "upd_channel_beta": "Bêta",
         "about_manual_title": "  Manuel d'utilisation rapide",
         "about_manual_left": (
             "<b>Barre Waybar & Raccourcis</b><br>"
@@ -507,6 +509,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_freq_daily": "Daily",
         "upd_freq_weekly": "Weekly",
         "upd_freq_monthly": "Monthly",
+        "upd_channel_prod": "Production",
+        "upd_channel_beta": "Beta",
         "about_manual_title": "  Quick User Manual",
         "about_manual_left": (
             "<b>Waybar &amp; Shortcuts</b><br>"
@@ -801,6 +805,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_freq_daily": "Cada día",
         "upd_freq_weekly": "Cada semana",
         "upd_freq_monthly": "Cada mes",
+        "upd_channel_prod": "Producción",
+        "upd_channel_beta": "Beta",
         "about_manual_title": "  Manual rápido de uso",
         "about_manual_left": (
             "<b>Waybar y Atajos</b><br>"
@@ -1095,6 +1101,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_freq_daily": "Täglich",
         "upd_freq_weekly": "Wöchentlich",
         "upd_freq_monthly": "Monatlich",
+        "upd_channel_prod": "Produktion",
+        "upd_channel_beta": "Beta",
         "about_manual_title": "  Kurzanleitung",
         "about_manual_left": (
             "<b>Waybar &amp; Steuerung</b><br>"
@@ -1389,6 +1397,8 @@ STRINGS: dict[str, dict[str, str]] = {
         "upd_freq_daily": "Ogni giorno",
         "upd_freq_weekly": "Ogni settimana",
         "upd_freq_monthly": "Ogni mese",
+        "upd_channel_prod": "Produzione",
+        "upd_channel_beta": "Beta",
         "about_manual_title": "  Guida rapida",
         "about_manual_left": (
             "<b>Waybar e Scorciatoie</b><br>"

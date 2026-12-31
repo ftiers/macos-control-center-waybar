@@ -20,7 +20,7 @@ from typing import Any
 APP_NAME = "Centre de Contrôle macOS"
 APP_ID = "macos-control-center"
 APP_VERSION = "1.8.7"
-APP_BUILD = "2026.12.31-r34"
+APP_BUILD = "2026.12.31-r35"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -108,6 +108,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "language": "auto",
     "notifications_mode": "auto",
     "update_check_interval": "daily",
+    "update_channel": "production",
     "display_tool": "auto",
     "caffeine_duration_min": 0,
     "pomodoro_enabled": False,

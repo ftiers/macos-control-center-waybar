@@ -61,7 +61,11 @@ def emit_status() -> None:
     dnd = tm.is_dnd_enabled(cfg)
     caff = tm.get_caffeine_status()
     pomo = tm.get_pomodoro_status(notify_transition=False)
-    upd = updater.get_cached_update_status(tm.APP_VERSION, tm.APP_BUILD)
+    upd = updater.get_cached_update_status(
+        tm.APP_VERSION,
+        tm.APP_BUILD,
+        channel=updater.normalize_channel(cfg.get("update_channel", "production")),
+    )
     update_avail = bool(upd.get("update_available", False))
 
     segments: list[str] = []

@@ -28,7 +28,14 @@ def update_check_loop() -> None:
         try:
             cfg = tm.load_config()
             interval_s = updater.get_interval_seconds(cfg.get("update_check_interval", "daily"))
-            res = updater.check_for_updates(tm.APP_VERSION, tm.APP_BUILD, force=False, interval_s=interval_s)
+            channel = updater.normalize_channel(cfg.get("update_channel", "production"))
+            res = updater.check_for_updates(
+                tm.APP_VERSION,
+                tm.APP_BUILD,
+                force=False,
+                interval_s=interval_s,
+                channel=channel,
+            )
             if res.get("update_available"):
                 tm.refresh_waybar()
         except Exception:
