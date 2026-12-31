@@ -58,7 +58,10 @@ eDP-1 "AU Optronics 0xFCB2 (eDP-1)"
 """
 
     def test_parse_displays_and_dedup(self) -> None:
-        with mock.patch.object(tm, "run_cmd", return_value=self.SAMPLE_WLR):
+        with (
+            mock.patch.object(tm.shutil, "which", side_effect=lambda name: f"/usr/bin/{name}" if name == "wlr-randr" else None),
+            mock.patch.object(tm, "run_cmd", return_value=self.SAMPLE_WLR),
+        ):
             info = tm.get_display_info(lang="fr")
         self.assertEqual(info["edp_hz"], "60")
         self.assertEqual(len(info["outputs"]), 2)

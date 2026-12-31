@@ -20,7 +20,7 @@ from typing import Any
 APP_NAME = "Centre de Contrôle nEVOLYS"
 APP_ID = "control-center-plugin"
 APP_VERSION = "1.8.8"
-APP_BUILD = "2026.12.31-r47"
+APP_BUILD = "2026.12.31-r48"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 
