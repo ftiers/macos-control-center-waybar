@@ -19,11 +19,11 @@ rm -f "${HOME}/.config/systemd/user/macos-cc-automator.service" \
       "${HOME}/.config/systemd/user/macos-cc-ui.service"
 systemctl --user daemon-reload 2>/dev/null || true
 
-rm -rf "${HOME}/.local/share/macos-control-center"
+rm -rf "${HOME}/.local/share/control-center-plugin"
 rm -f "${HOME}/.local/bin/macos-cc-waybar" \
-      "${HOME}/.local/bin/macos-control-center" \
+      "${HOME}/.local/bin/control-center-plugin" \
       "${HOME}/.local/bin/macos-cc-automator" \
-      "${HOME}/.local/share/applications/macos-control-center.desktop"
+      "${HOME}/.local/share/applications/control-center-plugin.desktop"
 
 if [[ "$RESTORE" -eq 1 ]]; then
     for f in "${HOME}/.config/waybar/config.jsonc" "${HOME}/.config/waybar/style.css" "${HOME}/.config/labwc/rc.xml"; do
@@ -46,4 +46,4 @@ if [[ "$RESTORE" -eq 1 ]]; then
 fi
 
 echo "✔ Désinstallation terminée."
-echo "ℹ Ta configuration personnelle est conservée dans ~/.config/macos-control-center/config.json."
+echo "ℹ Ta configuration personnelle est conservée dans ~/.config/control-center-plugin/config.json."

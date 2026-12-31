@@ -10,8 +10,8 @@
     "restart-interval": 2,
     "signal": 12,
     "tooltip": true,
-    "on-click": "~/.local/bin/macos-control-center --toggle",
-    "on-click-right": "~/.local/bin/macos-control-center --settings",
+    "on-click": "~/.local/bin/control-center-plugin --toggle",
+    "on-click-right": "~/.local/bin/control-center-plugin --settings",
     "on-scroll-up": "~/.local/bin/macos-cc-waybar scroll-up",
     "on-scroll-down": "~/.local/bin/macos-cc-waybar scroll-down"
   }

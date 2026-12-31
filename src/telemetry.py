@@ -18,9 +18,9 @@ from pathlib import Path
 from typing import Any
 
 APP_NAME = "Centre de Contrôle macOS"
-APP_ID = "macos-control-center"
+APP_ID = "control-center-plugin"
 APP_VERSION = "1.8.7.1"
-APP_BUILD = "2026.12.31-r41"
+APP_BUILD = "2026.12.31-r42"
 APP_DEVELOPER = "Evolys — nevolys.fr — contact@nevolys.fr"
 APP_DIR = Path(__file__).resolve().parent
 
@@ -32,7 +32,7 @@ from telemetry_icons import (  # noqa: F401
     volume_icon_and_color,
 )
 
-CONFIG_DIR = Path.home() / ".config" / "macos-control-center"
+CONFIG_DIR = Path.home() / ".config" / "control-center-plugin"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 WAYBAR_CFG = Path.home() / ".config" / "waybar" / "config.jsonc"
 CPU_STATE_FILE = Path(f"/tmp/macos-cc-cpu-{os.getuid()}.stat")
@@ -1589,8 +1589,8 @@ def apply_waybar_mode(unified: bool, interval: int = 3) -> bool:
             "restart-interval": 2,
             "signal": WAYBAR_SIGNAL,
             "tooltip": True,
-            "on-click": f"{local_bin / 'macos-control-center'} --toggle",
-            "on-click-right": f"{local_bin / 'macos-control-center'} --settings",
+            "on-click": f"{local_bin / 'control-center-plugin'} --toggle",
+            "on-click-right": f"{local_bin / 'control-center-plugin'} --settings",
             "on-scroll-up": f"{local_bin / 'macos-cc-waybar'} scroll-up",
             "on-scroll-down": f"{local_bin / 'macos-cc-waybar'} scroll-down",
         }

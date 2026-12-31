@@ -13,7 +13,7 @@ import os
 import socket
 import sys
 
-SOCK_PATH = f"/run/user/{os.getuid()}/macos-control-center.sock"
+SOCK_PATH = f"/run/user/{os.getuid()}/control-center-plugin.sock"
 
 
 def _send_to_existing_instance(open_settings: bool = False) -> bool:
@@ -54,7 +54,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
+PID_FILE = Path(f"/run/user/{os.getuid()}/control-center-plugin.pid")
 
 from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QPoint, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QKeyEvent
@@ -1638,8 +1638,8 @@ class ControlCenterWindow(QWidget):
         )
         lbl_dev = QLabel(
             f"{self.t('about_daemon')} : {auto_dot}<br>"
-            f"{self.t('about_code')} : <span style='font-family:monospace;'>~/.local/share/macos-control-center/</span><br>"
-            f"{self.t('about_config')} : <span style='font-family:monospace;'>~/.config/macos-control-center/</span><br>"
+            f"{self.t('about_code')} : <span style='font-family:monospace;'>~/.local/share/control-center-plugin/</span><br>"
+            f"{self.t('about_config')} : <span style='font-family:monospace;'>~/.config/control-center-plugin/</span><br>"
             f"{self.t('battery')} : <span style='font-family:monospace;'>/usr/local/bin/dell-battery-mode</span>"
         )
         lbl_dev.setProperty("class", "Subtle")
@@ -2806,8 +2806,8 @@ def main() -> None:
 
     layer_shell.enable_layer_shell()
     app = QApplication(sys.argv)
-    app.setApplicationName("macos-control-center")
-    app.setDesktopFileName("macos-control-center")
+    app.setApplicationName("control-center-plugin")
+    app.setDesktopFileName("control-center-plugin")
     if resident:
         app.setQuitOnLastWindowClosed(False)
 

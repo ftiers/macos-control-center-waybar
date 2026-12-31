@@ -3,11 +3,11 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_DIR="${HOME}/.local/share/macos-control-center"
+APP_DIR="${HOME}/.local/share/control-center-plugin"
 BIN_DIR="${HOME}/.local/bin"
 APP_MENU_DIR="${HOME}/.local/share/applications"
 SYSTEMD_USER_DIR="${HOME}/.config/systemd/user"
-CONFIG_DIR="${HOME}/.config/macos-control-center"
+CONFIG_DIR="${HOME}/.config/control-center-plugin"
 WAYBAR_DIR="${HOME}/.config/waybar"
 
 INSTALL_DEPS=0
@@ -117,16 +117,16 @@ else
 fi
 
 ln -sf "${APP_DIR}/waybar_module.py" "${BIN_DIR}/macos-cc-waybar"
-ln -sf "${APP_DIR}/control_center_ui.py" "${BIN_DIR}/macos-control-center"
+ln -sf "${APP_DIR}/control_center_ui.py" "${BIN_DIR}/control-center-plugin"
 ln -sf "${APP_DIR}/power_automator.py" "${BIN_DIR}/macos-cc-automator"
 
-cat <<EOF > "${APP_MENU_DIR}/macos-control-center.desktop"
+cat <<EOF > "${APP_MENU_DIR}/control-center-plugin.desktop"
 [Desktop Entry]
 Type=Application
 Name=Centre de Contrôle macOS
 Name[en]=macOS Control Center
 Comment=Wi-Fi, Bluetooth, Audio/Mic, Displays, CPU/RAM/Fan & Power Automation
-Exec=${BIN_DIR}/macos-control-center --toggle
+Exec=${BIN_DIR}/control-center-plugin --toggle
 Icon=preferences-system
 Terminal=false
 Categories=System;Settings;
@@ -208,7 +208,7 @@ from pathlib import Path
 
 configure_comp = bool(${CONFIGURE_COMPOSITOR})
 add_keybind = bool(${ADD_KEYBIND})
-bin_path = "${BIN_DIR}/macos-control-center"
+bin_path = "${BIN_DIR}/control-center-plugin"
 home = Path.home()
 
 # 1. Lecture dynamique de la hauteur & position réelle de Waybar
@@ -273,7 +273,7 @@ if labwc_rc.is_file():
         elif "</labwc_config>" in txt:
             txt = txt.replace("</labwc_config>", f"  <windowRules>\n{rules}\n  </windowRules>\n\n</labwc_config>", 1)
         print(f"✔ labwc configuré ({out_name}: x={x_panel}, y={y_panel}, waybar={wb_pos} {wb_height}px).")
-    if add_keybind and "macos-control-center" not in txt and "</keyboard>" in txt:
+    if add_keybind and "control-center-plugin" not in txt and "</keyboard>" in txt:
         kb = f"""    <keybind key="W-c">
       <action name="Execute" command="{bin_path} --toggle" />
     </keybind>"""
@@ -288,12 +288,12 @@ if hypr_cfg.is_file():
     shutil.copy2(hypr_cfg, str(hypr_cfg) + ".bak-pre-cc")
     txt = hypr_cfg.read_text(encoding="utf-8")
     block = ""
-    if configure_comp and "macos-control-center" not in txt:
+    if configure_comp and "control-center-plugin" not in txt:
         block += (
-            f"\n# macos-control-center-waybar\n"
-            f"windowrulev2 = float, class:^(macos-control-center)$\n"
-            f"windowrulev2 = move 100%-568 {y_panel}, class:^(macos-control-center)$\n"
-            f"windowrulev2 = pin, class:^(macos-control-center)$\n"
+            f"\n# control-center-plugin\n"
+            f"windowrulev2 = float, class:^(control-center-plugin)$\n"
+            f"windowrulev2 = move 100%-568 {y_panel}, class:^(control-center-plugin)$\n"
+            f"windowrulev2 = pin, class:^(control-center-plugin)$\n"
             f"windowrulev2 = float, class:^(macos-cc-toast)$\n"
             f"windowrulev2 = nofocus, class:^(macos-cc-toast)$\n"
             f"windowrulev2 = move 100%-364 {y_toast}, class:^(macos-cc-toast)$\n"
@@ -311,10 +311,10 @@ if sway_cfg.is_file():
     shutil.copy2(sway_cfg, str(sway_cfg) + ".bak-pre-cc")
     txt = sway_cfg.read_text(encoding="utf-8")
     block = ""
-    if configure_comp and "macos-control-center" not in txt:
+    if configure_comp and "control-center-plugin" not in txt:
         block += (
-            f"\n# macos-control-center-waybar\n"
-            f'for_window [app_id="macos-control-center"] floating enable, border none, move position {x_panel} {y_panel}\n'
+            f"\n# control-center-plugin\n"
+            f'for_window [app_id="control-center-plugin"] floating enable, border none, move position {x_panel} {y_panel}\n'
             f'for_window [app_id="macos-cc-toast"] floating enable, border none, move position {x_toast} {y_toast}\n'
         )
         print(f"✔ Sway configuré (x={x_panel}, y={y_panel}, waybar={wb_pos} {wb_height}px).")
@@ -357,4 +357,4 @@ EOF
 fi
 
 echo ""
-echo "✔ Installation terminée ! Lance : ${BIN_DIR}/macos-control-center --toggle"
+echo "✔ Installation terminée ! Lance : ${BIN_DIR}/control-center-plugin --toggle"

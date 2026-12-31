@@ -237,7 +237,7 @@ def main() -> int:
     signal.signal(signal.SIGINT, signal.SIG_DFL)
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)
-    app.setApplicationName("macos-control-center-tray")
+    app.setApplicationName("control-center-plugin-tray")
 
     if not QSystemTrayIcon.isSystemTrayAvailable():
         print("Aucun system tray (StatusNotifier) détecté dans cette session.", file=sys.stderr)

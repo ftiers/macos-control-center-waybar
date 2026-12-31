@@ -194,7 +194,7 @@ def check_for_updates(
         "update_available": False,
         "error": "",
     }
-    headers = {"User-Agent": f"macos-control-center/{current_version}"}
+    headers = {"User-Agent": f"control-center-plugin/{current_version}"}
     remote_ver = ""
     remote_build = ""
     best_tag = ""
@@ -339,7 +339,7 @@ def install_update(tag: str, channel: str = DEFAULT_CHANNEL) -> tuple[bool, str]
         with tempfile.TemporaryDirectory(prefix="macos-cc-upd-") as td:
             td_path = Path(td)
             archive = td_path / "update.tar.gz"
-            req = urllib.request.Request(url, headers={"User-Agent": "macos-control-center-updater"})
+            req = urllib.request.Request(url, headers={"User-Agent": "control-center-plugin-updater"})
             with urllib.request.urlopen(req, timeout=45) as resp:
                 archive.write_bytes(resp.read())
             with tarfile.open(archive, "r:gz") as tar:
