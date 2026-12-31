@@ -188,4 +188,4 @@ A weekly workflow ([`upstream-watch.yml`](.github/workflows/upstream-watch.yml),
 
 ## 👤 Author & License
 
-Developed by **Evolys** ([@ftiers](https://github.com/ftiers)) — released under the [MIT](LICENSE) license.
+Developed by **Evolys** ([nevolys.fr](https://nevolys.fr) · [contact@nevolys.fr](mailto:contact@nevolys.fr) · [@ftiers](https://github.com/ftiers)) — released under the [MIT](LICENSE) license.
