@@ -50,6 +50,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +105,9 @@ class ControlCenterWindow(QWidget):
         self.lang = tm.get_active_lang(self.cfg)
         self._busy_refresh = False
         self._closing = False
+        self._was_active = False
+        self._pointer_inside = False
+        self._shown_at = 0.0
         self._pool = ThreadPoolExecutor(max_workers=6, thread_name_prefix="macos-cc-ui")
         self._slider_dragging = False
         self._sink_map: list[str] = []
@@ -1589,18 +1593,44 @@ class ControlCenterWindow(QWidget):
         else:
             super().keyPressEvent(event)
 
+    def showEvent(self, event) -> None:
+        self._was_active = False
+        self._pointer_inside = False
+        self._shown_at = time.monotonic()
+        super().showEvent(event)
+
+    def enterEvent(self, event) -> None:
+        self._pointer_inside = True
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self._pointer_inside = False
+        super().leaveEvent(event)
+
     def changeEvent(self, event: QEvent | None) -> None:
         if event and event.type() in (QEvent.Type.ActivationChange, QEvent.Type.WindowDeactivate):
-            if not self.isActiveWindow() and self.cfg.get("auto_close_on_blur", True):
-                QTimer.singleShot(120, self._close_if_inactive)
+            if self.isActiveWindow():
+                self._was_active = True
+            elif self._was_active and self.cfg.get("auto_close_on_blur", True):
+                QTimer.singleShot(180, self._close_if_inactive)
         super().changeEvent(event)
 
     def _on_app_state_changed(self, state: Qt.ApplicationState) -> None:
-        if state != Qt.ApplicationState.ApplicationActive and self.cfg.get("auto_close_on_blur", True):
-            QTimer.singleShot(120, self._close_if_inactive)
+        if state == Qt.ApplicationState.ApplicationActive:
+            if self.isVisible():
+                self._was_active = True
+            return
+        if self._was_active and self.cfg.get("auto_close_on_blur", True):
+            QTimer.singleShot(180, self._close_if_inactive)
 
     def _close_if_inactive(self) -> None:
         if not self.isVisible() or not self.cfg.get("auto_close_on_blur", True):
+            return
+        if not self._was_active:
+            return
+        if time.monotonic() - self._shown_at < 0.35:
+            return
+        if self._slider_dragging or self._pointer_inside:
             return
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return
