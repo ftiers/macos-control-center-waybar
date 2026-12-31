@@ -287,7 +287,6 @@ QComboBox {
     padding: 4px 24px 4px 8px;
     min-height: 20px;
     font-size: 11px;
-    combobox-popup: 0;
 }
 
 QComboBox:hover {
@@ -313,10 +312,11 @@ QComboBox::down-arrow {
     margin-right: 6px;
 }
 
-QComboBox QAbstractItemView {
+QComboBox QAbstractItemView,
+QListWidget#ComboOverlayPopup {
     background-color: #24242b;
     color: #f5f5f7;
-    border: 1px solid rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.22);
     border-radius: 8px;
     padding: 4px;
     outline: 0px;
@@ -324,7 +324,8 @@ QComboBox QAbstractItemView {
     selection-color: #ffffff;
 }
 
-QComboBox QAbstractItemView::item {
+QComboBox QAbstractItemView::item,
+QListWidget#ComboOverlayPopup::item {
     min-height: 24px;
     padding: 4px 10px;
     border-radius: 5px;
@@ -333,7 +334,9 @@ QComboBox QAbstractItemView::item {
 }
 
 QComboBox QAbstractItemView::item:hover,
-QComboBox QAbstractItemView::item:selected {
+QComboBox QAbstractItemView::item:selected,
+QListWidget#ComboOverlayPopup::item:hover,
+QListWidget#ComboOverlayPopup::item:selected {
     background-color: #0a84ff;
     color: #ffffff;
 }

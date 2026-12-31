@@ -56,13 +56,13 @@ from typing import Any
 
 PID_FILE = Path(f"/run/user/{os.getuid()}/macos-control-center.pid")
 
-from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import PYQT_VERSION_STR, QEvent, QPoint, QSize, QSocketNotifier, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QFont, QKeyEvent
 from PyQt6.QtNetwork import QLocalServer
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
-    QComboBox,
+    QComboBox as _QtComboBox,
     QDialog,
     QFrame,
     QGridLayout,
@@ -70,6 +70,7 @@ from PyQt6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMenu,
     QMessageBox,
     QProgressBar,
@@ -90,6 +91,127 @@ import telemetry as tm
 import updater
 
 from ui_style import QSS, AutoHeightStack
+
+
+class QComboBox(_QtComboBox):
+    """QComboBox dont la liste déroulante reste ancrée dans la fenêtre parente.
+
+    Sous Wayland avec LayerShellQt::Shell::useLayerShell(), les popups natifs
+    Qt.Popup deviennent des surfaces zwlr_layer_surface_v1 plein écran
+    (set_anchor=15, set_size=0x0). Cette sous-classe affiche un overlay enfant
+    QListWidget directement dans la fenêtre principale.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._overlay: QListWidget | None = None
+        self._app_filter_installed = False
+
+    def is_popup_open(self) -> bool:
+        return self._overlay is not None and self._overlay.isVisible()
+
+    def showPopup(self) -> None:
+        if self.count() == 0:
+            return
+        host = self.window()
+        if host is None or host is self or not host.isVisible():
+            super().showPopup()
+            return
+
+        # Ferme un éventuel autre overlay déjà ouvert dans la même fenêtre
+        for other in host.findChildren(QComboBox):
+            if other is not self and other.is_popup_open():
+                other.hidePopup()
+
+        self.hidePopup()
+        lw = QListWidget(host)
+        lw.setObjectName("ComboOverlayPopup")
+        lw.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lw.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        lw.setMouseTracking(True)
+        lw.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        for i in range(self.count()):
+            lw.addItem(self.itemText(i))
+        cur = self.currentIndex()
+        if 0 <= cur < lw.count():
+            lw.setCurrentRow(cur)
+
+        margin = 6
+        fm = lw.fontMetrics()
+        max_text_w = max((fm.horizontalAdvance(self.itemText(i)) for i in range(self.count())), default=80)
+        popup_w = max(self.width(), min(max_text_w + 34, max(120, host.width() - 2 * margin)))
+        row_h = max(26, fm.height() + 10)
+        desired_h = min(self.count() * row_h + 10, 220)
+
+        top_left = self.mapTo(host, QPoint(0, 0))
+        space_below = host.height() - (top_left.y() + self.height()) - margin - 3
+        space_above = top_left.y() - margin - 3
+
+        if space_below >= min(desired_h, row_h * 2 + 10) or space_below >= space_above:
+            popup_h = max(row_h + 8, min(desired_h, max(row_h + 8, space_below)))
+            y = top_left.y() + self.height() + 3
+        else:
+            popup_h = max(row_h + 8, min(desired_h, max(row_h + 8, space_above)))
+            y = max(margin, top_left.y() - popup_h - 3)
+
+        x = min(max(margin, top_left.x()), max(margin, host.width() - popup_w - margin))
+        y = min(max(margin, y), max(margin, host.height() - popup_h - margin))
+
+        lw.setGeometry(x, y, popup_w, popup_h)
+        lw.itemClicked.connect(self._on_overlay_item_clicked)
+        lw.show()
+        lw.raise_()
+        lw.setFocus()
+        self._overlay = lw
+
+        app = QApplication.instance()
+        if app is not None and not self._app_filter_installed:
+            app.installEventFilter(self)
+            self._app_filter_installed = True
+
+    def _on_overlay_item_clicked(self, item) -> None:
+        lw = self._overlay
+        if lw is None:
+            return
+        idx = lw.row(item)
+        self.hidePopup()
+        if 0 <= idx < self.count():
+            self.setCurrentIndex(idx)
+            self.activated.emit(idx)
+
+    def hidePopup(self) -> None:
+        app = QApplication.instance()
+        if app is not None and self._app_filter_installed:
+            app.removeEventFilter(self)
+            self._app_filter_installed = False
+        if self._overlay is not None:
+            lw = self._overlay
+            self._overlay = None
+            lw.hide()
+            lw.deleteLater()
+        super().hidePopup()
+
+    def eventFilter(self, obj, event) -> bool:
+        lw = self._overlay
+        if lw is not None and lw.isVisible():
+            et = event.type()
+            if et == QEvent.Type.KeyPress:
+                key = event.key()
+                if key == Qt.Key.Key_Escape:
+                    self.hidePopup()
+                    return True
+                if key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                    row = lw.currentRow()
+                    self.hidePopup()
+                    if 0 <= row < self.count():
+                        self.setCurrentIndex(row)
+                        self.activated.emit(row)
+                    return True
+            elif et == QEvent.Type.MouseButtonPress:
+                if isinstance(obj, QWidget):
+                    if obj is not lw and not lw.isAncestorOf(obj) and obj is not self and not self.isAncestorOf(obj):
+                        self.hidePopup()
+        return super().eventFilter(obj, event)
 
 class ControlCenterWindow(QWidget):
     telemetry_ready = pyqtSignal(dict)
@@ -1603,6 +1725,11 @@ class ControlCenterWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent | None) -> None:
         if event and event.key() == Qt.Key.Key_Escape:
+            open_cbs = [cb for cb in self.findChildren(QComboBox) if cb.is_popup_open()]
+            if open_cbs:
+                for cb in open_cbs:
+                    cb.hidePopup()
+                return
             self.close()
         else:
             super().keyPressEvent(event)
@@ -1639,7 +1766,7 @@ class ControlCenterWindow(QWidget):
             return
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return
-        if any(cb.view().isVisible() for cb in self.findChildren(QComboBox)):
+        if any(cb.is_popup_open() or cb.view().isVisible() for cb in self.findChildren(QComboBox)):
             return
         if QApplication.activeWindow() is not None or self.isActiveWindow():
             return
